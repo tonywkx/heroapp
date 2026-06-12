@@ -79,7 +79,7 @@ export function AddQuestSheet({ open, onClose }: AddQuestSheetProps) {
                         : { backgroundColor: 'var(--color-panel-deep)', color: s.hex }
                     }
                   >
-                    {s.emoji} {s.code}
+                    {s.emoji} {s.label}
                   </button>
                 ))}
               </div>

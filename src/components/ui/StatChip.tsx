@@ -3,12 +3,10 @@ import { STATS } from '../../lib/stats'
 
 interface StatChipProps {
   stat: StatId
-  /** Показывать только эмодзи и код, без названия */
-  compact?: boolean
 }
 
 /** Цветная плашка стата — вешается на квесты и карточки */
-export function StatChip({ stat, compact }: StatChipProps) {
+export function StatChip({ stat }: StatChipProps) {
   const def = STATS[stat]
   return (
     <span
@@ -16,8 +14,7 @@ export function StatChip({ stat, compact }: StatChipProps) {
       style={{ backgroundColor: def.hex, boxShadow: '0 2px 0 var(--color-ink)' }}
     >
       <span>{def.emoji}</span>
-      <span>{def.code}</span>
-      {!compact && <span className="font-body font-bold">· {def.label}</span>}
+      <span>{def.label}</span>
     </span>
   )
 }
