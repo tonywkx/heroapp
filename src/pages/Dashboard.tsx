@@ -47,8 +47,8 @@ export function Dashboard() {
       <header className="flex items-center gap-4">
         <LevelBadge level={level} />
         <div className="flex-1">
-          <h1 className="font-display text-lg font-black uppercase tracking-wide">
-            GameLife
+          <h1 className="font-display text-lg font-black lowercase tracking-wide">
+            heroapp
           </h1>
           <XPBar value={intoLevel} max={needed} size="sm" showLabel={false} />
           <p className="mt-0.5 font-display text-[0.65rem] font-semibold text-mist">
