@@ -69,6 +69,25 @@ export function xpForLevel(level: number): number {
   return Math.round(100 * Math.pow(level, 1.5))
 }
 
+/** Игровой титул героя по уровню */
+const TITLES: Array<[number, string]> = [
+  [1, 'Новичок'],
+  [3, 'Искатель приключений'],
+  [5, 'Боец рутины'],
+  [8, 'Герой будней'],
+  [12, 'Гроза дедлайнов'],
+  [18, 'Легенда района'],
+  [25, 'Властелин жизни'],
+]
+
+export function titleForLevel(level: number): string {
+  let title = TITLES[0][1]
+  for (const [min, t] of TITLES) {
+    if (level >= min) title = t
+  }
+  return title
+}
+
 /** Уровень и прогресс внутри уровня по суммарному XP */
 export function levelFromXp(totalXp: number): {
   level: number

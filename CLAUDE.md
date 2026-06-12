@@ -42,8 +42,11 @@ PWA-приложение: реальные дела = квесты, за вып�
   идёт через этот модуль.
 - Формула уровня: `xpForLevel(level) = 100 * level^1.5`, подсчёт — `levelFromXp()`.
 - Квесты: типы и сложности в `src/lib/quests.ts` (XP задаёт сложность: изи 20 /
-  норм 40 / босс 80, золото = XP/4), состояние — Zustand-стор `src/store/quests.ts`
-  с persist в localStorage (позже заменим persistence на Supabase, API стора сохранить).
+  норм 40 / босс 80, золото = XP/4), состояние — Zustand-стор `src/store/quests.ts`,
+  хранение в Supabase (оптимистичные апдейты, при ошибке — `load()` для ресинка).
+- Supabase: клиент в `src/lib/supabase.ts` (ключи из `.env.local`, см. `.env.example`),
+  схема и RLS — `supabase/schema.sql`. Auth: email+пароль, Zustand-стор `src/store/auth.ts`,
+  профиль создаётся триггером при регистрации. Без ключей приложение показывает SetupGuide.
 - Принцип: НЕ наказываем за пропуски (не отнимаем HP/XP) — пропуск просто
   замораживает стрик. Анти-выгорание: перекос статов → квесты на восстановление.
 
@@ -51,8 +54,9 @@ PWA-приложение: реальные дела = квесты, за вып�
 
 - `src/components/ui/` — примитивы дизайн-системы (Card, Button, XPBar, StatChip, LevelBadge)
 - `src/components/` — доменные компоненты (Avatar, StatRadar, …)
-- `src/lib/` — чистая логика без React (statы, XP, квесты, позже supabase-клиент)
-- `src/store/` — Zustand-сторы
+- `src/lib/` — чистая логика без React (statы, XP, квесты, supabase-клиент)
+- `src/store/` — Zustand-сторы (auth, quests)
+- `src/pages/` — экраны (Dashboard, …)
 - `Avatar` — чёрный ящик: внутри сейчас SVG-человечек (чиби), позже 3D; интерфейс
   (`mood`, `size`) менять нельзя без согласования.
 
