@@ -8,20 +8,30 @@ import { LevelBadge } from '../components/ui/LevelBadge'
 import { StatRadar } from '../components/StatRadar'
 import { Avatar } from '../components/Avatar'
 import { AddQuestSheet } from '../components/AddQuestSheet'
+import { MoodCheckin } from '../components/MoodCheckin'
+import { RewardTrack } from '../components/RewardTrack'
+import { LevelUpOverlay } from '../components/LevelUpOverlay'
+import { XpToast } from '../components/XpToast'
 import { STAT_LIST, levelFromXp, titleForLevel } from '../lib/stats'
+import { avatarMoodFromCheckin } from '../lib/mood'
 import { useQuests } from '../store/quests'
+import { useMood } from '../store/mood'
 import { useAuth } from '../store/auth'
 
 export function Dashboard() {
   const { quests, totalXp, gold, statXp, name, loading, load, clear, toggleQuest, removeQuest } =
     useQuests()
   const signOut = useAuth((s) => s.signOut)
+  const todayMood = useMood((s) => s.todayMood)
   const [sheetOpen, setSheetOpen] = useState(false)
   const { level, intoLevel, needed } = levelFromXp(totalXp)
 
   useEffect(() => {
     load()
-    return () => clear()
+    return () => {
+      clear()
+      useMood.getState().clear()
+    }
   }, [load, clear])
 
   /* радар: доля каждого стата от самого прокачанного (минимум шкалы — 100 XP) */
@@ -69,11 +79,14 @@ export function Dashboard() {
         >
           Выйти
         </button>
-        <Avatar mood="happy" />
+        <Avatar mood={avatarMoodFromCheckin(todayMood)} />
         <p className="mt-2 font-display text-sm font-extrabold uppercase text-frost">
           {name} · {titleForLevel(level)}
         </p>
       </Card>
+
+      {/* Ежедневный чек-ин настроения */}
+      <MoodCheckin />
 
       {/* Радар билда */}
       <Card deep>
@@ -82,6 +95,9 @@ export function Dashboard() {
         </h2>
         <StatRadar values={radarValues} />
       </Card>
+
+      {/* Трек наград */}
+      <RewardTrack level={level} />
 
       {/* Квесты */}
       <section className="flex flex-col gap-3">
@@ -149,6 +165,8 @@ export function Dashboard() {
       </section>
 
       <AddQuestSheet open={sheetOpen} onClose={() => setSheetOpen(false)} />
+      <LevelUpOverlay />
+      <XpToast />
     </div>
   )
 }
