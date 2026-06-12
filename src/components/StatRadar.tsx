@@ -53,18 +53,18 @@ export function StatRadar({ values, size = 240 }: StatRadarProps) {
         const [x, y] = polar(c, c, rMax + 20, i, n)
         return (
           <g key={s.id} transform={`translate(${x}, ${y})`}>
-            <text textAnchor="middle" dy="-2" fontSize="14">
+            <text textAnchor="middle" dy="-2" fontSize="13">
               {s.emoji}
             </text>
             <text
               textAnchor="middle"
-              dy="12"
-              fontSize="9"
+              dy="11"
+              fontSize="7.5"
               fontWeight="800"
               fill={s.hex}
               fontFamily="Unbounded, sans-serif"
             >
-              {s.code}
+              {s.label}
             </text>
           </g>
         )

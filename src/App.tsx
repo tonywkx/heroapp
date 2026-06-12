@@ -102,7 +102,7 @@ export default function App() {
                     {q.type === 'daily' && '🔁 '}
                     {q.title}
                   </p>
-                  <StatChip stat={q.stat} compact />
+                  <StatChip stat={q.stat} />
                 </div>
                 <span className="font-display text-sm font-extrabold text-sunburst">
                   +{q.xp}

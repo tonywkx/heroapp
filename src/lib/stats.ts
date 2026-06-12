@@ -18,7 +18,7 @@ export const STATS: Record<StatId, StatDef> = {
   str: {
     id: 'str',
     code: 'STR',
-    label: 'Тело',
+    label: 'Здоровье',
     emoji: '💪',
     color: 'blaze',
     hex: '#ff4f7b',
@@ -27,7 +27,7 @@ export const STATS: Record<StatId, StatDef> = {
   int: {
     id: 'int',
     code: 'INT',
-    label: 'Мозг',
+    label: 'Развитие',
     emoji: '🧠',
     color: 'sky',
     hex: '#3fc1ff',
@@ -36,7 +36,7 @@ export const STATS: Record<StatId, StatDef> = {
   mnd: {
     id: 'mnd',
     code: 'MND',
-    label: 'Дух',
+    label: 'Гармония',
     emoji: '✨',
     color: 'grape',
     hex: '#c168ff',
@@ -45,7 +45,7 @@ export const STATS: Record<StatId, StatDef> = {
   cha: {
     id: 'cha',
     code: 'CHA',
-    label: 'Социалка',
+    label: 'Общение',
     emoji: '🤝',
     color: 'volt',
     hex: '#2dffb3',
@@ -54,7 +54,7 @@ export const STATS: Record<StatId, StatDef> = {
   gld: {
     id: 'gld',
     code: 'GLD',
-    label: 'Дела',
+    label: 'Порядок',
     emoji: '💰',
     color: 'tang',
     hex: '#ff9440',
