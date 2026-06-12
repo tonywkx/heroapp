@@ -7,38 +7,22 @@ import { StatChip } from './components/ui/StatChip'
 import { LevelBadge } from './components/ui/LevelBadge'
 import { StatRadar } from './components/StatRadar'
 import { Avatar } from './components/Avatar'
-import type { StatId } from './lib/stats'
-import { levelFromXp } from './lib/stats'
-
-interface DemoQuest {
-  id: number
-  title: string
-  stat: StatId
-  xp: number
-  done: boolean
-}
-
-const initialQuests: DemoQuest[] = [
-  { id: 1, title: 'Тренировка 30 минут', stat: 'str', xp: 40, done: false },
-  { id: 2, title: 'Прочитать 20 страниц', stat: 'int', xp: 30, done: false },
-  { id: 3, title: 'Медитация перед сном', stat: 'mnd', xp: 25, done: false },
-  { id: 4, title: 'Позвонить родителям', stat: 'cha', xp: 35, done: false },
-  { id: 5, title: 'Разобрать почту', stat: 'gld', xp: 20, done: false },
-]
+import { AddQuestSheet } from './components/AddQuestSheet'
+import { STAT_LIST, levelFromXp } from './lib/stats'
+import { useQuests } from './store/quests'
 
 export default function App() {
-  const [quests, setQuests] = useState(initialQuests)
-  const [totalXp, setTotalXp] = useState(340)
+  const { quests, totalXp, gold, statXp, toggleQuest, removeQuest } = useQuests()
+  const [sheetOpen, setSheetOpen] = useState(false)
   const { level, intoLevel, needed } = levelFromXp(totalXp)
 
-  function toggle(q: DemoQuest) {
-    setQuests((qs) => qs.map((x) => (x.id === q.id ? { ...x, done: !x.done } : x)))
-    setTotalXp((xp) => xp + (q.done ? -q.xp : q.xp))
-  }
+  /* радар: доля каждого стата от самого прокачанного (минимум шкалы — 100 XP) */
+  const radarMax = Math.max(100, ...STAT_LIST.map((s) => statXp[s.id]))
+  const radarValues = STAT_LIST.map((s) => statXp[s.id] / radarMax)
 
   return (
-    <div className="mx-auto max-w-md px-4 py-6 flex flex-col gap-5">
-      {/* Шапка: уровень + XP */}
+    <div className="mx-auto flex max-w-md flex-col gap-5 px-4 py-6">
+      {/* Шапка: уровень + XP + золото */}
       <header className="flex items-center gap-4">
         <LevelBadge level={level} />
         <div className="flex-1">
@@ -51,7 +35,7 @@ export default function App() {
           </p>
         </div>
         <div className="sticker-sm bg-panel px-3 py-1.5 font-display text-sm font-extrabold text-sunburst">
-          🪙 120
+          🪙 {gold}
         </div>
       </header>
 
@@ -61,7 +45,6 @@ export default function App() {
         <p className="mt-2 font-display text-sm font-extrabold uppercase text-frost">
           Тони · Искатель приключений
         </p>
-        <p className="text-sm font-bold text-mist">Стрик: 🔥 4 дня</p>
       </Card>
 
       {/* Радар билда */}
@@ -69,20 +52,36 @@ export default function App() {
         <h2 className="mb-1 font-display text-sm font-extrabold uppercase text-mist">
           Твой билд
         </h2>
-        <StatRadar values={[0.55, 0.8, 0.35, 0.6, 0.45]} />
+        <StatRadar values={radarValues} />
       </Card>
 
-      {/* Квесты дня */}
+      {/* Квесты */}
       <section className="flex flex-col gap-3">
         <div className="flex items-center justify-between">
           <h2 className="font-display text-sm font-extrabold uppercase text-mist">
-            Квесты на сегодня
+            Квесты
           </h2>
-          <Button>+ Квест</Button>
+          <Button onClick={() => setSheetOpen(true)}>+ Квест</Button>
         </div>
+
+        {quests.length === 0 && (
+          <Card deep className="py-8 text-center">
+            <p className="text-3xl">🗺️</p>
+            <p className="mt-2 font-bold text-mist">
+              Журнал квестов пуст. Создай первый — и начни качать персонажа!
+            </p>
+          </Card>
+        )}
+
         <AnimatePresence initial={false}>
           {quests.map((q) => (
-            <motion.div key={q.id} layout>
+            <motion.div
+              key={q.id}
+              layout
+              initial={{ opacity: 0, y: -12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, x: 60 }}
+            >
               <Card
                 deep={q.done}
                 className={`flex items-center gap-3 transition-opacity ${
@@ -90,7 +89,7 @@ export default function App() {
                 }`}
               >
                 <button
-                  onClick={() => toggle(q)}
+                  onClick={() => toggleQuest(q.id)}
                   aria-label={q.done ? 'Отменить выполнение' : 'Выполнить квест'}
                   className={`sticker-sm grid size-9 shrink-0 cursor-pointer place-items-center font-black text-ink ${
                     q.done ? 'bg-volt' : 'bg-panel-deep'
@@ -99,17 +98,29 @@ export default function App() {
                   {q.done ? '✓' : ''}
                 </button>
                 <div className="min-w-0 flex-1">
-                  <p className={`font-bold ${q.done ? 'line-through' : ''}`}>{q.title}</p>
+                  <p className={`font-bold ${q.done ? 'line-through' : ''}`}>
+                    {q.type === 'daily' && '🔁 '}
+                    {q.title}
+                  </p>
                   <StatChip stat={q.stat} compact />
                 </div>
                 <span className="font-display text-sm font-extrabold text-sunburst">
                   +{q.xp}
                 </span>
+                <button
+                  onClick={() => removeQuest(q.id)}
+                  aria-label="Удалить квест"
+                  className="shrink-0 cursor-pointer text-lg text-mist/50 transition-colors hover:text-blaze"
+                >
+                  ✕
+                </button>
               </Card>
             </motion.div>
           ))}
         </AnimatePresence>
       </section>
+
+      <AddQuestSheet open={sheetOpen} onClose={() => setSheetOpen(false)} />
     </div>
   )
 }

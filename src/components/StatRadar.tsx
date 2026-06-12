@@ -45,8 +45,8 @@ export function StatRadar({ values, size = 240 }: StatRadarProps) {
       />
       <defs>
         <linearGradient id="radar-fill" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#b96bff" stopOpacity="0.75" />
-          <stop offset="100%" stopColor="#4da6ff" stopOpacity="0.75" />
+          <stop offset="0%" stopColor="#c168ff" stopOpacity="0.75" />
+          <stop offset="100%" stopColor="#3fc1ff" stopOpacity="0.75" />
         </linearGradient>
       </defs>
       {STAT_LIST.map((s, i) => {

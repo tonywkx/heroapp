@@ -14,7 +14,7 @@ interface XPBarProps {
 export function XPBar({
   value,
   max,
-  hex = '#ffc93c',
+  hex = '#ffcf3f',
   size = 'md',
   showLabel = true,
 }: XPBarProps) {
