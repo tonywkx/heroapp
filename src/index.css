@@ -1,0 +1,79 @@
+@import '@fontsource/unbounded/600.css';
+@import '@fontsource/unbounded/800.css';
+@import '@fontsource/unbounded/900.css';
+@import '@fontsource/nunito/400.css';
+@import '@fontsource/nunito/600.css';
+@import '@fontsource/nunito/700.css';
+@import '@fontsource/nunito/800.css';
+@import 'tailwindcss';
+
+@theme {
+  /* GameLife palette — «лобби игры в сумерках» */
+  --color-void: #1b1035; /* фон приложения */
+  --color-panel: #2a1b4e; /* поверхность карточек */
+  --color-panel-deep: #221542; /* вложенные поверхности */
+  --color-ink: #120a26; /* обводки и жёсткие тени */
+  --color-frost: #f3edff; /* основной текст */
+  --color-mist: #a994c2; /* приглушённый текст */
+
+  --color-sunburst: #ffc93c; /* XP, золото, уровень */
+  --color-blaze: #ff5e7e; /* STR — тело */
+  --color-sky: #4da6ff; /* INT — мозг */
+  --color-grape: #b96bff; /* MND — дух */
+  --color-volt: #00e5a0; /* CHA — социалка, успех */
+  --color-tang: #ff9f43; /* GLD — дела и финансы */
+
+  --font-display: 'Unbounded', system-ui, sans-serif;
+  --font-body: 'Nunito', system-ui, sans-serif;
+
+  --shadow-sticker: 0 5px 0 var(--color-ink);
+  --shadow-sticker-sm: 0 3px 0 var(--color-ink);
+}
+
+body {
+  font-family: var(--font-body);
+  background-color: var(--color-void);
+  color: var(--color-frost);
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(185, 107, 255, 0.25), transparent),
+    radial-gradient(ellipse 60% 40% at 100% 100%, rgba(77, 166, 255, 0.12), transparent);
+  background-attachment: fixed;
+  min-height: 100dvh;
+}
+
+/* Signature: «стикер» — толстая обводка + жёсткая смещённая тень */
+@utility sticker {
+  border: 3px solid var(--color-ink);
+  border-radius: 1.25rem;
+  box-shadow: var(--shadow-sticker);
+}
+
+@utility sticker-sm {
+  border: 2.5px solid var(--color-ink);
+  border-radius: 1rem;
+  box-shadow: var(--shadow-sticker-sm);
+}
+
+/* Глянцевый блик сверху — для XP-баров и кнопок */
+@utility gloss {
+  position: relative;
+  overflow: hidden;
+}
+.gloss::after {
+  content: '';
+  position: absolute;
+  inset: 2px 4px auto 4px;
+  height: 38%;
+  border-radius: 999px;
+  background: linear-gradient(rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0.05));
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

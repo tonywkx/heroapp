@@ -1,0 +1,85 @@
+export type StatId = 'str' | 'int' | 'mnd' | 'cha' | 'gld'
+
+export interface StatDef {
+  id: StatId
+  /** Короткий игровой код */
+  code: string
+  /** Название на русском */
+  label: string
+  emoji: string
+  /** Имя цвета из палитры (tailwind-токен) */
+  color: string
+  /** hex для SVG/градиентов, где tailwind-классы не работают */
+  hex: string
+  description: string
+}
+
+export const STATS: Record<StatId, StatDef> = {
+  str: {
+    id: 'str',
+    code: 'STR',
+    label: 'Тело',
+    emoji: '💪',
+    color: 'blaze',
+    hex: '#ff5e7e',
+    description: 'Спорт, сон, еда',
+  },
+  int: {
+    id: 'int',
+    code: 'INT',
+    label: 'Мозг',
+    emoji: '🧠',
+    color: 'sky',
+    hex: '#4da6ff',
+    description: 'Учёба, чтение, работа',
+  },
+  mnd: {
+    id: 'mnd',
+    code: 'MND',
+    label: 'Дух',
+    emoji: '✨',
+    color: 'grape',
+    hex: '#b96bff',
+    description: 'Медитация, отдых, настроение',
+  },
+  cha: {
+    id: 'cha',
+    code: 'CHA',
+    label: 'Социалка',
+    emoji: '🤝',
+    color: 'volt',
+    hex: '#00e5a0',
+    description: 'Встречи, звонки, близкие',
+  },
+  gld: {
+    id: 'gld',
+    code: 'GLD',
+    label: 'Дела',
+    emoji: '💰',
+    color: 'tang',
+    hex: '#ff9f43',
+    description: 'Быт, финансы, рутина',
+  },
+}
+
+export const STAT_LIST = Object.values(STATS)
+
+/** XP, необходимый для перехода с уровня level на следующий */
+export function xpForLevel(level: number): number {
+  return Math.round(100 * Math.pow(level, 1.5))
+}
+
+/** Уровень и прогресс внутри уровня по суммарному XP */
+export function levelFromXp(totalXp: number): {
+  level: number
+  intoLevel: number
+  needed: number
+} {
+  let level = 1
+  let rest = totalXp
+  while (rest >= xpForLevel(level)) {
+    rest -= xpForLevel(level)
+    level += 1
+  }
+  return { level, intoLevel: rest, needed: xpForLevel(level) }
+}
