@@ -10,7 +10,7 @@ interface XPBarProps {
   showLabel?: boolean
 }
 
-/** Глянцевая «колба» прогресса — фирменный элемент GameLife */
+/** Глянцевая «колба» прогресса — фирменный элемент heroapp */
 export function XPBar({
   value,
   max,

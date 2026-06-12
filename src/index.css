@@ -8,7 +8,7 @@
 @import 'tailwindcss';
 
 @theme {
-  /* GameLife palette — «лобби игры в сумерках» */
+  /* heroapp palette — «лобби игры в сумерках» */
   --color-void: #120833; /* фон приложения */
   --color-panel: #2c1760; /* поверхность карточек */
   --color-panel-deep: #231250; /* вложенные поверхности */

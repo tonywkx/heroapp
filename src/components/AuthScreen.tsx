@@ -43,8 +43,8 @@ export function AuthScreen() {
     <div className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-5 px-4 py-10">
       <div className="text-center">
         <Avatar mood="happy" size={150} />
-        <h1 className="mt-3 font-display text-2xl font-black uppercase tracking-wide">
-          GameLife
+        <h1 className="mt-3 font-display text-2xl font-black lowercase tracking-wide">
+          heroapp
         </h1>
         <p className="font-bold text-mist">Прокачай себя как персонажа</p>
       </div>

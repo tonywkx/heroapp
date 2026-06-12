@@ -1,4 +1,4 @@
--- GameLife: схема БД. Выполнить целиком в Supabase → SQL Editor → Run.
+-- heroapp: схема БД. Выполнить целиком в Supabase → SQL Editor → Run.
 
 -- Профиль игрока: уровень считается из total_xp на клиенте
 create table public.profiles (
