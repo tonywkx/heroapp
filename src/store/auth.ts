@@ -25,7 +25,10 @@ export const useAuth = create<AuthState>((set) => ({
       set({ session: data.session, ready: true })
     })
     supabase.auth.onAuthStateChange((_event, session) => {
-      set({ session, ready: true })
+      /* setTimeout обязателен: синхронный set() заставляет React выполнить эффекты
+         (и запросы к БД) внутри колбэка, который держит auth-блокировку supabase-js —
+         запросы ждут её освобождения, и приложение виснет на «Загружаем твой мир» */
+      setTimeout(() => set({ session, ready: true }), 0)
     })
   },
 
