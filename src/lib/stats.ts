@@ -54,11 +54,11 @@ export const STATS: Record<StatId, StatDef> = {
   gld: {
     id: 'gld',
     code: 'GLD',
-    label: 'Порядок',
+    label: 'Деньги',
     emoji: '💰',
     color: 'tang',
     hex: '#ff9440',
-    description: 'Быт, финансы, рутина',
+    description: 'Финансы, работа над доходом, быт',
   },
 }
 
