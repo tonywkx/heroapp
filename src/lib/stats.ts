@@ -21,7 +21,7 @@ export const STATS: Record<StatId, StatDef> = {
     label: 'Тело',
     emoji: '💪',
     color: 'blaze',
-    hex: '#ff5e7e',
+    hex: '#ff4f7b',
     description: 'Спорт, сон, еда',
   },
   int: {
@@ -30,7 +30,7 @@ export const STATS: Record<StatId, StatDef> = {
     label: 'Мозг',
     emoji: '🧠',
     color: 'sky',
-    hex: '#4da6ff',
+    hex: '#3fc1ff',
     description: 'Учёба, чтение, работа',
   },
   mnd: {
@@ -39,7 +39,7 @@ export const STATS: Record<StatId, StatDef> = {
     label: 'Дух',
     emoji: '✨',
     color: 'grape',
-    hex: '#b96bff',
+    hex: '#c168ff',
     description: 'Медитация, отдых, настроение',
   },
   cha: {
@@ -48,7 +48,7 @@ export const STATS: Record<StatId, StatDef> = {
     label: 'Социалка',
     emoji: '🤝',
     color: 'volt',
-    hex: '#00e5a0',
+    hex: '#2dffb3',
     description: 'Встречи, звонки, близкие',
   },
   gld: {
@@ -57,7 +57,7 @@ export const STATS: Record<StatId, StatDef> = {
     label: 'Дела',
     emoji: '💰',
     color: 'tang',
-    hex: '#ff9f43',
+    hex: '#ff9440',
     description: 'Быт, финансы, рутина',
   },
 }

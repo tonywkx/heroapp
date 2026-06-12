@@ -9,19 +9,19 @@
 
 @theme {
   /* GameLife palette — «лобби игры в сумерках» */
-  --color-void: #1b1035; /* фон приложения */
-  --color-panel: #2a1b4e; /* поверхность карточек */
-  --color-panel-deep: #221542; /* вложенные поверхности */
-  --color-ink: #120a26; /* обводки и жёсткие тени */
-  --color-frost: #f3edff; /* основной текст */
-  --color-mist: #a994c2; /* приглушённый текст */
+  --color-void: #120833; /* фон приложения */
+  --color-panel: #2c1760; /* поверхность карточек */
+  --color-panel-deep: #231250; /* вложенные поверхности */
+  --color-ink: #0d0526; /* обводки и жёсткие тени */
+  --color-frost: #f5efff; /* основной текст */
+  --color-mist: #a78fd6; /* приглушённый текст */
 
-  --color-sunburst: #ffc93c; /* XP, золото, уровень */
-  --color-blaze: #ff5e7e; /* STR — тело */
-  --color-sky: #4da6ff; /* INT — мозг */
-  --color-grape: #b96bff; /* MND — дух */
-  --color-volt: #00e5a0; /* CHA — социалка, успех */
-  --color-tang: #ff9f43; /* GLD — дела и финансы */
+  --color-sunburst: #ffcf3f; /* XP, золото, уровень */
+  --color-blaze: #ff4f7b; /* STR — тело */
+  --color-sky: #3fc1ff; /* INT — мозг */
+  --color-grape: #c168ff; /* MND — дух */
+  --color-volt: #2dffb3; /* CHA — социалка, успех */
+  --color-tang: #ff9440; /* GLD — дела и финансы */
 
   --font-display: 'Unbounded', system-ui, sans-serif;
   --font-body: 'Nunito', system-ui, sans-serif;
@@ -35,8 +35,21 @@ body {
   background-color: var(--color-void);
   color: var(--color-frost);
   background-image:
-    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(185, 107, 255, 0.25), transparent),
-    radial-gradient(ellipse 60% 40% at 100% 100%, rgba(77, 166, 255, 0.12), transparent);
+    radial-gradient(1.5px 1.5px at 22% 28%, rgba(255, 255, 255, 0.5), transparent),
+    radial-gradient(1px 1px at 68% 12%, rgba(255, 255, 255, 0.4), transparent),
+    radial-gradient(1.5px 1.5px at 84% 56%, rgba(255, 255, 255, 0.35), transparent),
+    radial-gradient(1px 1px at 42% 74%, rgba(255, 255, 255, 0.4), transparent),
+    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(193, 104, 255, 0.35), transparent),
+    radial-gradient(ellipse 55% 40% at 0% 100%, rgba(63, 193, 255, 0.22), transparent),
+    radial-gradient(ellipse 55% 40% at 100% 95%, rgba(255, 79, 123, 0.18), transparent);
+  background-size:
+    260px 240px,
+    200px 220px,
+    300px 280px,
+    240px 260px,
+    100% 100%,
+    100% 100%,
+    100% 100%;
   background-attachment: fixed;
   min-height: 100dvh;
 }
