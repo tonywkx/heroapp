@@ -1,6 +1,7 @@
 -- heroapp: схема БД. Выполнить целиком в Supabase → SQL Editor → Run.
 
--- Профиль игрока: уровень считается из total_xp на клиенте
+-- Профиль игрока: total_xp/gold/stat_xp — производные, пересчитываются сервером
+-- из quest_completions (RPC ниже). Клиент их не пишет напрямую.
 create table public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
   name text not null default 'Герой',
@@ -17,18 +18,23 @@ create table public.quests (
   stat text not null check (stat in ('str', 'int', 'mnd', 'cha', 'gld')),
   xp integer not null check (xp > 0),
   type text not null check (type in ('once', 'daily')),
-  done boolean not null default false,
+  -- Дата последнего выполнения (или null). Для дейликов «выполнено сегодня» =
+  -- (completed_on = current_date), поэтому на новый день квест снова активен.
+  completed_on date,
   created_at timestamptz not null default now()
 );
 
--- Лог выполнений: источник для графиков, стриков и истории
+-- Лог выполнений: источник истины для XP/золота, графиков, стриков и истории.
+-- Уникальность (quest_id, day) не даёт начислить за один квест дважды в день.
 create table public.quest_completions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users (id) on delete cascade,
-  quest_id uuid references public.quests (id) on delete set null,
+  quest_id uuid references public.quests (id) on delete cascade,
   stat text not null,
   xp integer not null,
-  completed_at timestamptz not null default now()
+  day date not null default current_date,
+  completed_at timestamptz not null default now(),
+  unique (quest_id, day)
 );
 
 -- Ежедневный чек-ин настроения (этап «ментальное здоровье»)
@@ -58,6 +64,109 @@ create policy "own completions" on public.quest_completions
 
 create policy "own moods" on public.mood_checkins
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+-- Пересчёт агрегатов профиля из лога выполнений — единственный источник истины.
+-- Вызывается из RPC ниже; держит profiles в согласии с quest_completions.
+create or replace function public.recalc_profile(uid uuid)
+returns public.profiles
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  result public.profiles;
+begin
+  update public.profiles p
+  set
+    total_xp = agg.total_xp,
+    gold = agg.gold,
+    stat_xp = agg.stat_xp
+  from (
+    select
+      coalesce(sum(xp), 0)::int as total_xp,
+      coalesce(ceil(sum(xp) / 4.0), 0)::int as gold,
+      jsonb_build_object(
+        'str', coalesce(sum(xp) filter (where stat = 'str'), 0),
+        'int', coalesce(sum(xp) filter (where stat = 'int'), 0),
+        'mnd', coalesce(sum(xp) filter (where stat = 'mnd'), 0),
+        'cha', coalesce(sum(xp) filter (where stat = 'cha'), 0),
+        'gld', coalesce(sum(xp) filter (where stat = 'gld'), 0)
+      ) as stat_xp
+    from public.quest_completions
+    where user_id = uid
+  ) agg
+  where p.id = uid
+  returning p.* into result;
+  return result;
+end;
+$$;
+
+-- Отметить квест выполненным сегодня: пишет в лог (идемпотентно по дню),
+-- ставит completed_on и атомарно пересчитывает профиль. Возвращает профиль.
+create or replace function public.complete_quest(q_id uuid)
+returns public.profiles
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  q public.quests;
+  uid uuid := auth.uid();
+begin
+  select * into q from public.quests where id = q_id and user_id = uid;
+  if not found then
+    raise exception 'quest not found';
+  end if;
+
+  insert into public.quest_completions (user_id, quest_id, stat, xp, day)
+  values (uid, q_id, q.stat, q.xp, current_date)
+  on conflict (quest_id, day) do nothing;
+
+  update public.quests set completed_on = current_date where id = q_id;
+
+  return public.recalc_profile(uid);
+end;
+$$;
+
+-- Отменить сегодняшнее выполнение: удаляет ТОЛЬКО запись за сегодня
+-- (история прошлых дней не трогается), сбрасывает completed_on, пересчитывает.
+create or replace function public.uncomplete_quest(q_id uuid)
+returns public.profiles
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  uid uuid := auth.uid();
+begin
+  if not exists (select 1 from public.quests where id = q_id and user_id = uid) then
+    raise exception 'quest not found';
+  end if;
+
+  delete from public.quest_completions
+  where quest_id = q_id and day = current_date and user_id = uid;
+
+  update public.quests set completed_on = null where id = q_id;
+
+  return public.recalc_profile(uid);
+end;
+$$;
+
+-- Удалить квест: completions уходят каскадом, профиль пересчитывается —
+-- начисленный за этот квест XP/золото корректно списывается.
+create or replace function public.delete_quest(q_id uuid)
+returns public.profiles
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  uid uuid := auth.uid();
+begin
+  delete from public.quests where id = q_id and user_id = uid;
+  return public.recalc_profile(uid);
+end;
+$$;
 
 -- Автосоздание профиля при регистрации (имя приходит из metadata формы)
 create or replace function public.handle_new_user()

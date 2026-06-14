@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { dayKey } from '../lib/mood'
 import { supabase } from '../lib/supabase'
-import { useAuth } from './auth'
+import { currentUserId } from './auth'
 
 export interface MoodEntry {
   /** День в формате YYYY-MM-DD */
@@ -16,10 +16,6 @@ interface MoodState {
   load: () => Promise<void>
   clear: () => void
   checkIn: (mood: number) => Promise<void>
-}
-
-function userId(): string {
-  return useAuth.getState().session!.user.id
 }
 
 export const useMood = create<MoodState>((set, get) => ({
@@ -55,7 +51,7 @@ export const useMood = create<MoodState>((set, get) => ({
     }))
     const { error } = await supabase
       .from('mood_checkins')
-      .upsert({ user_id: userId(), mood, day }, { onConflict: 'user_id,day' })
+      .upsert({ user_id: currentUserId(), mood, day }, { onConflict: 'user_id,day' })
     if (error) await get().load()
   },
 }))

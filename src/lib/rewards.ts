@@ -1,3 +1,5 @@
+import { PALETTE } from './palette'
+
 export type Rarity = 'common' | 'rare' | 'epic' | 'legendary'
 
 export interface RarityDef {
@@ -9,10 +11,10 @@ export interface RarityDef {
 }
 
 export const RARITIES: Record<Rarity, RarityDef> = {
-  common: { id: 'common', label: 'Обычная', hex: '#a78fd6' }, // mist
-  rare: { id: 'rare', label: 'Редкая', hex: '#3fc1ff' }, // sky
-  epic: { id: 'epic', label: 'Эпик', hex: '#c168ff' }, // grape
-  legendary: { id: 'legendary', label: 'Легендарка', hex: '#ffcf3f' }, // sunburst
+  common: { id: 'common', label: 'Обычная', hex: PALETTE.mist },
+  rare: { id: 'rare', label: 'Редкая', hex: PALETTE.sky },
+  epic: { id: 'epic', label: 'Эпик', hex: PALETTE.grape },
+  legendary: { id: 'legendary', label: 'Легендарка', hex: PALETTE.sunburst },
 }
 
 export interface Reward {
