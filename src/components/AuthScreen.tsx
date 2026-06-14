@@ -1,13 +1,11 @@
 import { useState } from 'react'
 import { Card } from './ui/Card'
 import { Button } from './ui/Button'
+import { Input } from './ui/Input'
 import { Avatar } from './Avatar'
 import { useAuth } from '../store/auth'
 
 type Mode = 'signin' | 'signup'
-
-const inputClass =
-  'sticker-sm w-full bg-panel-deep px-3 py-2.5 font-bold text-frost placeholder:text-mist/60 outline-none focus:border-grape'
 
 export function AuthScreen() {
   const { signIn, signUp } = useAuth()
@@ -22,20 +20,26 @@ export function AuthScreen() {
   const canSubmit =
     email.trim() && password.length >= 6 && (mode === 'signin' || name.trim())
 
+  function switchMode(next: Mode) {
+    setMode(next)
+    setError(null)
+    setNotice(null)
+  }
+
   async function submit() {
     setBusy(true)
     setError(null)
     setNotice(null)
-    const err =
+    const result =
       mode === 'signin'
         ? await signIn(email.trim(), password)
         : await signUp(name.trim(), email.trim(), password)
     setBusy(false)
-    if (err === 'CONFIRM_EMAIL') {
+    if (result.kind === 'confirm') {
       setNotice('Почти готово! Подтверди почту по ссылке из письма и войди.')
       setMode('signin')
-    } else if (err) {
-      setError(err)
+    } else if (result.kind === 'error') {
+      setError(result.message)
     }
   }
 
@@ -59,10 +63,7 @@ export function AuthScreen() {
           ).map((t) => (
             <button
               key={t.id}
-              onClick={() => {
-                setMode(t.id)
-                setError(null)
-              }}
+              onClick={() => switchMode(t.id)}
               aria-pressed={mode === t.id}
               className={`sticker-sm cursor-pointer px-2 py-2 font-display text-xs font-extrabold uppercase ${
                 mode === t.id ? 'bg-sunburst text-ink' : 'bg-panel-deep text-frost'
@@ -75,30 +76,27 @@ export function AuthScreen() {
 
         <div className="flex flex-col gap-3">
           {mode === 'signup' && (
-            <input
+            <Input
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Имя героя"
               maxLength={30}
-              className={inputClass}
             />
           )}
-          <input
+          <Input
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="Почта"
             type="email"
             autoComplete="email"
-            className={inputClass}
           />
-          <input
+          <Input
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && canSubmit && submit()}
             placeholder="Пароль (от 6 символов)"
             type="password"
             autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
-            className={inputClass}
           />
 
           {error && (

@@ -1,4 +1,5 @@
 import { motion } from 'framer-motion'
+import { PALETTE } from '../../lib/palette'
 
 interface XPBarProps {
   value: number
@@ -14,7 +15,7 @@ interface XPBarProps {
 export function XPBar({
   value,
   max,
-  hex = '#ffcf3f',
+  hex = PALETTE.sunburst,
   size = 'md',
   showLabel = true,
 }: XPBarProps) {

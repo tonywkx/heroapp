@@ -79,7 +79,7 @@ export function MoodCheckin() {
                         <div className="h-1.5 w-full rounded-md bg-ink/50" />
                       )}
                     </div>
-                    <span className="font-display text-[0.6rem] font-bold uppercase text-mist">
+                    <span className="font-display text-[0.6rem] font-extrabold uppercase text-mist">
                       {WEEKDAYS[d.getDay()]}
                     </span>
                   </div>

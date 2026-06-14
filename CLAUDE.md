@@ -10,7 +10,7 @@ PWA-приложение: реальные дела = квесты, за вып�
 ## Стек
 
 - React 19 + TypeScript + Vite, Tailwind CSS v4 (токены в `@theme` в `src/index.css`)
-- Framer Motion (анимации), Zustand (стейт), React Router
+- Framer Motion (анимации), Zustand (стейт)
 - Supabase — auth + Postgres (этап 2)
 - Шрифты через @fontsource: Unbounded (display), Nunito (body)
 
@@ -45,11 +45,17 @@ PWA-приложение: реальные дела = квесты, за вып�
   идёт через этот модуль.
 - Формула уровня: `xpForLevel(level) = 100 * level^1.5`, подсчёт — `levelFromXp()`.
 - Квесты: типы и сложности в `src/lib/quests.ts` (XP задаёт сложность: изи 20 /
-  норм 40 / босс 80, золото = XP/4), состояние — Zustand-стор `src/store/quests.ts`,
-  хранение в Supabase (оптимистичные апдейты, при ошибке — `load()` для ресинка).
+  норм 40 / босс 80), состояние — Zustand-стор `src/store/quests.ts`.
+- XP/золото/stat_xp — ПРОИЗВОДНЫЕ: их считает сервер (RPC `complete_quest` /
+  `uncomplete_quest` / `delete_quest` → `recalc_profile` пересчитывает из
+  `quest_completions`). Клиент НЕ пишет агрегаты профиля напрямую и не дублирует
+  формулу золота — только показывает результат RPC. Источник истины — лог выполнений.
+- Дейлики: «выполнено» = `completed_on == сегодня` (хелпер `isQuestDoneToday`),
+  поэтому на новый день дейлик снова активен без cron. Лог за прошлые дни не трётся.
 - Supabase: клиент в `src/lib/supabase.ts` (ключи из `.env.local`, см. `.env.example`),
-  схема и RLS — `supabase/schema.sql`. Auth: email+пароль, Zustand-стор `src/store/auth.ts`,
-  профиль создаётся триггером при регистрации. Без ключей приложение показывает SetupGuide.
+  схема, RPC и RLS — `supabase/schema.sql`. Auth: email+пароль, Zustand-стор
+  `src/store/auth.ts` (id юзера — через `currentUserId()`), профиль создаётся
+  триггером при регистрации. Без ключей приложение показывает SetupGuide.
 - Принцип: НЕ наказываем за пропуски (не отнимаем HP/XP) — пропуск просто
   замораживает стрик. Анти-выгорание: перекос статов → квесты на восстановление.
 

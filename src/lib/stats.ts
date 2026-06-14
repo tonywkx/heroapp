@@ -1,14 +1,12 @@
+import { PALETTE } from './palette'
+
 export type StatId = 'str' | 'int' | 'mnd' | 'cha' | 'gld'
 
 export interface StatDef {
   id: StatId
-  /** Короткий игровой код */
-  code: string
   /** Название на русском */
   label: string
   emoji: string
-  /** Имя цвета из палитры (tailwind-токен) */
-  color: string
   /** hex для SVG/градиентов, где tailwind-классы не работают */
   hex: string
   description: string
@@ -17,47 +15,37 @@ export interface StatDef {
 export const STATS: Record<StatId, StatDef> = {
   str: {
     id: 'str',
-    code: 'STR',
     label: 'Здоровье',
     emoji: '💪',
-    color: 'blaze',
-    hex: '#ff4f7b',
+    hex: PALETTE.blaze,
     description: 'Спорт, сон, еда',
   },
   int: {
     id: 'int',
-    code: 'INT',
     label: 'Развитие',
     emoji: '🧠',
-    color: 'sky',
-    hex: '#3fc1ff',
+    hex: PALETTE.sky,
     description: 'Учёба, чтение, работа',
   },
   mnd: {
     id: 'mnd',
-    code: 'MND',
     label: 'Гармония',
     emoji: '✨',
-    color: 'grape',
-    hex: '#c168ff',
+    hex: PALETTE.grape,
     description: 'Медитация, отдых, настроение',
   },
   cha: {
     id: 'cha',
-    code: 'CHA',
     label: 'Общение',
     emoji: '🤝',
-    color: 'volt',
-    hex: '#2dffb3',
+    hex: PALETTE.volt,
     description: 'Встречи, звонки, близкие',
   },
   gld: {
     id: 'gld',
-    code: 'GLD',
     label: 'Деньги',
     emoji: '💰',
-    color: 'tang',
-    hex: '#ff9440',
+    hex: PALETTE.tang,
     description: 'Финансы, работа над доходом, быт',
   },
 }

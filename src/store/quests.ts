@@ -1,15 +1,22 @@
 import { create } from 'zustand'
 import type { Quest, QuestType } from '../lib/quests'
-import { goldForXp } from '../lib/quests'
+import { isQuestDoneToday } from '../lib/quests'
 import type { StatId } from '../lib/stats'
+import { STAT_LIST } from '../lib/stats'
 import { supabase } from '../lib/supabase'
-import { useAuth } from './auth'
+import { currentUserId } from './auth'
 
 interface NewQuest {
   title: string
   stat: StatId
   xp: number
   type: QuestType
+}
+
+interface ProfileAggregate {
+  total_xp: number
+  gold: number
+  stat_xp: Record<StatId, number>
 }
 
 interface QuestState {
@@ -19,20 +26,17 @@ interface QuestState {
   statXp: Record<StatId, number>
   name: string
   loading: boolean
+  error: boolean
   load: () => Promise<void>
   clear: () => void
-  addQuest: (q: NewQuest) => Promise<void>
+  addQuest: (q: NewQuest) => Promise<boolean>
   toggleQuest: (id: string) => Promise<void>
   removeQuest: (id: string) => Promise<void>
 }
 
-const EMPTY_STAT_XP: Record<StatId, number> = {
-  str: 0,
-  int: 0,
-  mnd: 0,
-  cha: 0,
-  gld: 0,
-}
+const EMPTY_STAT_XP: Record<StatId, number> = Object.fromEntries(
+  STAT_LIST.map((s) => [s.id, 0]),
+) as Record<StatId, number>
 
 interface QuestRow {
   id: string
@@ -40,7 +44,7 @@ interface QuestRow {
   stat: StatId
   xp: number
   type: QuestType
-  done: boolean
+  completed_on: string | null
   created_at: string
 }
 
@@ -51,13 +55,20 @@ function mapRow(r: QuestRow): Quest {
     stat: r.stat,
     xp: r.xp,
     type: r.type,
-    done: r.done,
+    completedOn: r.completed_on,
+    /* «выполнено» = отмечено сегодня; на новый день дейлик снова активен */
+    done: isQuestDoneToday(r.completed_on),
     createdAt: r.created_at,
   }
 }
 
-function userId(): string {
-  return useAuth.getState().session!.user.id
+/** Применить пересчитанный сервером профиль к стору */
+function applyProfile(set: (p: Partial<QuestState>) => void, p: ProfileAggregate) {
+  set({
+    totalXp: p.total_xp,
+    gold: p.gold,
+    statXp: { ...EMPTY_STAT_XP, ...p.stat_xp },
+  })
 }
 
 export const useQuests = create<QuestState>((set, get) => ({
@@ -67,20 +78,26 @@ export const useQuests = create<QuestState>((set, get) => ({
   statXp: EMPTY_STAT_XP,
   name: '',
   loading: true,
+  error: false,
 
   load: async () => {
-    set({ loading: true })
+    set({ loading: true, error: false })
     const [profileRes, questsRes] = await Promise.all([
       supabase.from('profiles').select('name, total_xp, gold, stat_xp').single(),
       supabase.from('quests').select('*').order('created_at', { ascending: false }),
     ])
+    if (profileRes.error || questsRes.error) {
+      set({ loading: false, error: true })
+      return
+    }
     set({
       loading: false,
-      name: profileRes.data?.name ?? 'Герой',
-      totalXp: profileRes.data?.total_xp ?? 0,
-      gold: profileRes.data?.gold ?? 0,
-      statXp: { ...EMPTY_STAT_XP, ...(profileRes.data?.stat_xp ?? {}) },
-      quests: ((questsRes.data as QuestRow[]) ?? []).map(mapRow),
+      error: false,
+      name: profileRes.data.name,
+      totalXp: profileRes.data.total_xp,
+      gold: profileRes.data.gold,
+      statXp: { ...EMPTY_STAT_XP, ...profileRes.data.stat_xp },
+      quests: (questsRes.data as QuestRow[]).map(mapRow),
     })
   },
 
@@ -92,61 +109,51 @@ export const useQuests = create<QuestState>((set, get) => ({
       statXp: EMPTY_STAT_XP,
       name: '',
       loading: true,
+      error: false,
     }),
 
   addQuest: async (q) => {
     const { data, error } = await supabase
       .from('quests')
-      .insert({ ...q, user_id: userId() })
+      .insert({ ...q, user_id: currentUserId() })
       .select()
       .single()
-    if (error || !data) return
+    if (error || !data) return false
     set((s) => ({ quests: [mapRow(data as QuestRow), ...s.quests] }))
+    return true
   },
 
   toggleQuest: async (id) => {
     const quest = get().quests.find((q) => q.id === id)
     if (!quest) return
-    const sign = quest.done ? -1 : 1
-    const next = {
-      totalXp: Math.max(0, get().totalXp + sign * quest.xp),
-      gold: Math.max(0, get().gold + sign * goldForXp(quest.xp)),
-      statXp: {
-        ...get().statXp,
-        [quest.stat]: Math.max(0, get().statXp[quest.stat] + sign * quest.xp),
-      },
-    }
+    const nextDone = !quest.done
     /* оптимистично — мгновенный отклик UI, при ошибке перезагружаем правду из БД */
     set((s) => ({
-      ...next,
-      quests: s.quests.map((q) => (q.id === id ? { ...q, done: !q.done } : q)),
+      quests: s.quests.map((q) => (q.id === id ? { ...q, done: nextDone } : q)),
     }))
 
-    const results = await Promise.all([
-      supabase.from('quests').update({ done: !quest.done }).eq('id', id),
-      supabase
-        .from('profiles')
-        .update({
-          total_xp: next.totalXp,
-          gold: next.gold,
-          stat_xp: next.statXp,
-        })
-        .eq('id', userId()),
-      quest.done
-        ? supabase.from('quest_completions').delete().eq('quest_id', id)
-        : supabase.from('quest_completions').insert({
-            user_id: userId(),
-            quest_id: id,
-            stat: quest.stat,
-            xp: quest.xp,
-          }),
-    ])
-    if (results.some((r) => r.error)) await get().load()
+    /* вся арифметика XP/золота и история — на сервере (RPC), здесь только результат */
+    const { data, error } = await supabase.rpc(
+      nextDone ? 'complete_quest' : 'uncomplete_quest',
+      { q_id: id },
+    )
+    if (error || !data) {
+      await get().load()
+      return
+    }
+    applyProfile(set, data as ProfileAggregate)
   },
 
   removeQuest: async (id) => {
+    const prev = get().quests
     set((s) => ({ quests: s.quests.filter((q) => q.id !== id) }))
-    const { error } = await supabase.from('quests').delete().eq('id', id)
-    if (error) await get().load()
+    const { data, error } = await supabase.rpc('delete_quest', { q_id: id })
+    if (error || !data) {
+      set({ quests: prev })
+      await get().load()
+      return
+    }
+    /* пересчитанный профиль: списывает XP/золото за удалённый квест */
+    applyProfile(set, data as ProfileAggregate)
   },
 }))

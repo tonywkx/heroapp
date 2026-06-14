@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Button } from './ui/Button'
-import { DIFFICULTIES } from '../lib/quests'
+import { Input } from './ui/Input'
+import { DIFFICULTIES, QUEST_TYPES } from '../lib/quests'
 import type { DifficultyId, QuestType } from '../lib/quests'
 import type { StatId } from '../lib/stats'
 import { STAT_LIST } from '../lib/stats'
@@ -19,10 +20,20 @@ export function AddQuestSheet({ open, onClose }: AddQuestSheetProps) {
   const [stat, setStat] = useState<StatId>('str')
   const [difficulty, setDifficulty] = useState<DifficultyId>('normal')
   const [type, setType] = useState<QuestType>('once')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState(false)
 
-  function submit() {
+  async function submit() {
+    if (saving) return
+    setSaving(true)
+    setError(false)
     const xp = DIFFICULTIES.find((d) => d.id === difficulty)!.xp
-    addQuest({ title: title.trim(), stat, xp, type })
+    const ok = await addQuest({ title: title.trim(), stat, xp, type })
+    setSaving(false)
+    if (!ok) {
+      setError(true)
+      return
+    }
     setTitle('')
     onClose()
   }
@@ -53,14 +64,14 @@ export function AddQuestSheet({ open, onClose }: AddQuestSheetProps) {
               <label className="mb-1 block font-display text-xs font-extrabold uppercase text-mist">
                 Что сделать
               </label>
-              <input
+              <Input
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && title.trim() && submit()}
                 placeholder="Например: пробежка 3 км"
                 maxLength={80}
                 autoFocus
-                className="sticker-sm mb-4 w-full bg-panel-deep px-3 py-2.5 font-bold text-frost placeholder:text-mist/60 outline-none focus:border-grape"
+                className="mb-4"
               />
 
               <label className="mb-1 block font-display text-xs font-extrabold uppercase text-mist">
@@ -111,12 +122,7 @@ export function AddQuestSheet({ open, onClose }: AddQuestSheetProps) {
                 Повторение
               </label>
               <div className="mb-5 grid grid-cols-2 gap-2">
-                {(
-                  [
-                    { id: 'once', label: '🎯 Разовый' },
-                    { id: 'daily', label: '🔁 Дейлик' },
-                  ] as const
-                ).map((t) => (
+                {QUEST_TYPES.map((t) => (
                   <button
                     key={t.id}
                     onClick={() => setType(t.id)}
@@ -130,17 +136,23 @@ export function AddQuestSheet({ open, onClose }: AddQuestSheetProps) {
                 ))}
               </div>
 
+              {error && (
+                <p className="sticker-sm mb-3 bg-blaze/20 px-3 py-2 text-sm font-bold text-blaze">
+                  Не удалось создать квест. Попробуй ещё раз.
+                </p>
+              )}
+
               <div className="flex gap-2">
                 <Button variant="ghost" onClick={onClose} className="flex-1">
                   Отмена
                 </Button>
                 <Button
                   size="lg"
-                  disabled={!title.trim()}
+                  disabled={!title.trim() || saving}
                   onClick={submit}
                   className="flex-2 grow"
                 >
-                  Создать квест
+                  {saving ? '…' : 'Создать квест'}
                 </Button>
               </div>
             </div>

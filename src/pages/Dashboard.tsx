@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
@@ -19,8 +19,18 @@ import { useMood } from '../store/mood'
 import { useAuth } from '../store/auth'
 
 export function Dashboard() {
-  const { quests, totalXp, gold, statXp, name, loading, load, clear, toggleQuest, removeQuest } =
-    useQuests()
+  /* пер-полевые селекторы: меняется только нужный кусок, не весь дашборд */
+  const quests = useQuests((s) => s.quests)
+  const totalXp = useQuests((s) => s.totalXp)
+  const gold = useQuests((s) => s.gold)
+  const statXp = useQuests((s) => s.statXp)
+  const name = useQuests((s) => s.name)
+  const loading = useQuests((s) => s.loading)
+  const error = useQuests((s) => s.error)
+  const load = useQuests((s) => s.load)
+  const clear = useQuests((s) => s.clear)
+  const toggleQuest = useQuests((s) => s.toggleQuest)
+  const removeQuest = useQuests((s) => s.removeQuest)
   const signOut = useAuth((s) => s.signOut)
   const todayMood = useMood((s) => s.todayMood)
   const [sheetOpen, setSheetOpen] = useState(false)
@@ -35,8 +45,10 @@ export function Dashboard() {
   }, [load, clear])
 
   /* радар: доля каждого стата от самого прокачанного (минимум шкалы — 100 XP) */
-  const radarMax = Math.max(100, ...STAT_LIST.map((s) => statXp[s.id]))
-  const radarValues = STAT_LIST.map((s) => statXp[s.id] / radarMax)
+  const radarValues = useMemo(() => {
+    const radarMax = Math.max(100, ...STAT_LIST.map((s) => statXp[s.id]))
+    return STAT_LIST.map((s) => statXp[s.id] / radarMax)
+  }, [statXp])
 
   if (loading) {
     return (
@@ -46,6 +58,22 @@ export function Dashboard() {
           <p className="mt-3 font-display text-sm font-extrabold uppercase text-mist">
             Загружаем твой мир…
           </p>
+        </div>
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="grid min-h-dvh place-items-center px-4">
+        <div className="text-center">
+          <Avatar mood="tired" size={130} />
+          <p className="mt-3 font-bold text-frost">
+            Не вышло загрузить твой мир. Проверь соединение.
+          </p>
+          <Button className="mt-4" onClick={() => load()}>
+            Повторить
+          </Button>
         </div>
       </div>
     )
