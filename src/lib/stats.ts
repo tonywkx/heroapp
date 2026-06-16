@@ -90,3 +90,10 @@ export function levelFromXp(totalXp: number): {
   }
   return { level, intoLevel: rest, needed: xpForLevel(level) }
 }
+
+/** Суммарный XP, нужный чтобы достичь начала уровня `level` (ур.1 = 0 XP) */
+export function totalXpForLevel(level: number): number {
+  let sum = 0
+  for (let l = 1; l < level; l++) sum += xpForLevel(l)
+  return sum
+}
