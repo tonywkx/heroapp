@@ -54,6 +54,15 @@ body {
   min-height: 100dvh;
 }
 
+/* Safe-area: контент не залезает под Dynamic Island / системные зоны в PWA
+   (мы используем viewport-fit=cover ради fullscreen-фона) */
+#root {
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
 /* Signature: «стикер» — толстая обводка + жёсткая смещённая тень */
 @utility sticker {
   border: 3px solid var(--color-ink);

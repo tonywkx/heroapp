@@ -21,17 +21,18 @@ function levelsWord(n: number): string {
 export function RewardTrack({ level, totalXp }: RewardTrackProps) {
   const { rewards, nextIndex } = rewardsWithState(level)
   const reduceMotion = useReducedMotion()
+  const trackRef = useRef<HTMLDivElement>(null)
   const focusRef = useRef<HTMLDivElement>(null)
   /** какая карточка раскрыта (наведение/тап) */
   const [openLevel, setOpenLevel] = useState<number | null>(null)
 
-  // при маунте подкручиваем ленту к текущей позиции героя
+  // при маунте подкручиваем ТОЛЬКО саму ленту к текущей позиции героя.
+  // scrollIntoView прокручивал бы всю страницу к этому блоку — не используем.
   useEffect(() => {
-    focusRef.current?.scrollIntoView({
-      behavior: 'auto',
-      inline: 'center',
-      block: 'nearest',
-    })
+    const track = trackRef.current
+    const card = focusRef.current
+    if (!track || !card) return
+    track.scrollLeft = card.offsetLeft - track.clientWidth / 2 + card.clientWidth / 2
   }, [])
 
   const toNext = nextIndex >= 0 ? rewards[nextIndex].level - level : 0
