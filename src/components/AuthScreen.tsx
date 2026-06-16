@@ -3,7 +3,7 @@ import { Card } from './ui/Card'
 import { Button } from './ui/Button'
 import { Input } from './ui/Input'
 import { Avatar } from './Avatar'
-import type { AvatarGender } from './Avatar'
+import type { AvatarGender } from './avatar-shared'
 import { useAuth } from '../store/auth'
 
 type Mode = 'signin' | 'signup'
