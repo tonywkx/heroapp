@@ -18,6 +18,13 @@ PWA-приложение: реальные дела = квесты, за вып�
 
 - `npm run dev` — dev-сервер
 - `npm run build` — tsc + сборка (запускать для проверки перед коммитом)
+- `node scripts/gen-icons.mjs` — перегенерить PWA-иконки из `scripts/icon-source.svg`
+
+## PWA
+
+Установка на телефон через vite-plugin-pwa (`registerType: autoUpdate`). Манифест и
+service worker настроены в `vite.config.ts`; иконки в `public/pwa-*.png` (+ maskable,
+apple-touch). Данные Supabase офлайн НЕ кэшируем — кэшируется только оболочка SPA.
 
 ## Дизайн-система (обязательно для любого UI)
 
