@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Button } from './ui/Button'
 import { Input } from './ui/Input'
@@ -11,17 +11,24 @@ import { useQuests } from '../store/quests'
 interface AddQuestSheetProps {
   open: boolean
   onClose: () => void
+  /** Предвыбранный стат (например, из подсказки анти-выгорания) */
+  initialStat?: StatId
 }
 
 /** Нижняя шторка создания собственного квеста */
-export function AddQuestSheet({ open, onClose }: AddQuestSheetProps) {
+export function AddQuestSheet({ open, onClose, initialStat }: AddQuestSheetProps) {
   const addQuest = useQuests((s) => s.addQuest)
   const [title, setTitle] = useState('')
-  const [stat, setStat] = useState<StatId>('str')
+  const [stat, setStat] = useState<StatId>(initialStat ?? 'str')
   const [difficulty, setDifficulty] = useState<DifficultyId>('normal')
   const [type, setType] = useState<QuestType>('once')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(false)
+
+  /* при открытии с предвыбранным статом — подставляем его */
+  useEffect(() => {
+    if (open && initialStat) setStat(initialStat)
+  }, [open, initialStat])
 
   async function submit() {
     if (saving) return
