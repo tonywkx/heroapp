@@ -3,7 +3,7 @@ import type { Quest, QuestType } from '../lib/quests'
 import { currentStreak, isQuestDoneToday } from '../lib/quests'
 import type { StatId } from '../lib/stats'
 import { STAT_LIST } from '../lib/stats'
-import type { AvatarGender } from '../components/Avatar'
+import type { AvatarGender } from '../components/avatar-shared'
 import { supabase } from '../lib/supabase'
 import { currentUserId } from './auth'
 
