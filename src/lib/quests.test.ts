@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { todayKey, isQuestDoneToday, DIFFICULTIES } from './quests'
+import { todayKey, isQuestDoneToday, currentStreak, DIFFICULTIES } from './quests'
 
 afterEach(() => vi.useRealTimers())
 
@@ -27,6 +27,49 @@ describe('isQuestDoneToday', () => {
     expect(isQuestDoneToday(yesterday)).toBe(false)
     // тот же лог за прошлый день не считается выполнением сегодня
     expect(isQuestDoneToday('2026-06-16')).toBe(true)
+  })
+})
+
+describe('currentStreak', () => {
+  // фиксируем «сегодня» = 16 июня 2026
+  function freezeToday() {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 5, 16, 12, 0))
+  }
+
+  it('пустой лог — стрик 0', () => {
+    freezeToday()
+    expect(currentStreak(new Set())).toBe(0)
+  })
+
+  it('активность сегодня и подряд назад — считает все дни', () => {
+    freezeToday()
+    const days = new Set(['2026-06-16', '2026-06-15', '2026-06-14'])
+    expect(currentStreak(days)).toBe(3)
+  })
+
+  it('сегодня пусто, но вчера есть — стрик держится (день ещё впереди)', () => {
+    freezeToday()
+    const days = new Set(['2026-06-15', '2026-06-14'])
+    expect(currentStreak(days)).toBe(2)
+  })
+
+  it('разрыв обрывает стрик', () => {
+    freezeToday()
+    // есть сегодня и позавчера, но вчера пропущено
+    const days = new Set(['2026-06-16', '2026-06-14', '2026-06-13'])
+    expect(currentStreak(days)).toBe(1)
+  })
+
+  it('сегодня и вчера пусто — стрик 0', () => {
+    freezeToday()
+    const days = new Set(['2026-06-13', '2026-06-12'])
+    expect(currentStreak(days)).toBe(0)
+  })
+
+  it('только сегодня — стрик 1', () => {
+    freezeToday()
+    expect(currentStreak(new Set(['2026-06-16']))).toBe(1)
   })
 })
 
