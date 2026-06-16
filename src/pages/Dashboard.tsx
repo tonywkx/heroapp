@@ -67,7 +67,7 @@ export function Dashboard() {
     return (
       <div className="grid min-h-dvh place-items-center px-4">
         <div className="text-center">
-          <Avatar mood="tired" size={130} />
+          <Avatar mood="drained" size={130} />
           <p className="mt-3 font-bold text-frost">
             Не вышло загрузить твой мир. Проверь соединение.
           </p>
