@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { Quest, QuestType } from '../lib/quests'
-import { isQuestDoneToday } from '../lib/quests'
+import { currentStreak, isQuestDoneToday } from '../lib/quests'
 import type { StatId } from '../lib/stats'
 import { STAT_LIST } from '../lib/stats'
 import type { AvatarGender } from '../components/Avatar'
@@ -27,6 +27,7 @@ interface QuestState {
   statXp: Record<StatId, number>
   name: string
   gender: AvatarGender
+  streak: number
   loading: boolean
   error: boolean
   load: () => Promise<void>
@@ -73,6 +74,13 @@ function applyProfile(set: (p: Partial<QuestState>) => void, p: ProfileAggregate
   })
 }
 
+/** Загрузить дни активности из лога и пересчитать стрик */
+async function fetchStreak(): Promise<number> {
+  const { data, error } = await supabase.from('quest_completions').select('day')
+  if (error || !data) return 0
+  return currentStreak(new Set(data.map((r) => r.day as string)))
+}
+
 export const useQuests = create<QuestState>((set, get) => ({
   quests: [],
   totalXp: 0,
@@ -80,14 +88,16 @@ export const useQuests = create<QuestState>((set, get) => ({
   statXp: EMPTY_STAT_XP,
   name: '',
   gender: 'neutral',
+  streak: 0,
   loading: true,
   error: false,
 
   load: async () => {
     set({ loading: true, error: false })
-    const [profileRes, questsRes] = await Promise.all([
+    const [profileRes, questsRes, streak] = await Promise.all([
       supabase.from('profiles').select('name, gender, total_xp, gold, stat_xp').single(),
       supabase.from('quests').select('*').order('created_at', { ascending: false }),
+      fetchStreak(),
     ])
     if (profileRes.error || questsRes.error) {
       set({ loading: false, error: true })
@@ -102,6 +112,7 @@ export const useQuests = create<QuestState>((set, get) => ({
       gold: profileRes.data.gold,
       statXp: { ...EMPTY_STAT_XP, ...profileRes.data.stat_xp },
       quests: (questsRes.data as QuestRow[]).map(mapRow),
+      streak,
     })
   },
 
@@ -113,6 +124,7 @@ export const useQuests = create<QuestState>((set, get) => ({
       statXp: EMPTY_STAT_XP,
       name: '',
       gender: 'neutral',
+      streak: 0,
       loading: true,
       error: false,
     }),
@@ -147,6 +159,8 @@ export const useQuests = create<QuestState>((set, get) => ({
       return
     }
     applyProfile(set, data as ProfileAggregate)
+    /* выполнение/отмена могли изменить набор активных дней — пересчитываем стрик */
+    set({ streak: await fetchStreak() })
   },
 
   removeQuest: async (id) => {
