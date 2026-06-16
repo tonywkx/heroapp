@@ -1,6 +1,6 @@
-import { useMemo, useRef } from 'react'
+import { useRef } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
-import { CatmullRomCurve3, Group, TubeGeometry, Vector3 } from 'three'
+import type { Group } from 'three'
 import { PALETTE } from '../lib/palette'
 import type { AvatarGender, AvatarMood, AvatarProps } from './avatar-shared'
 import { ENERGY } from './avatar-shared'
@@ -10,39 +10,11 @@ const HAIR = '#2a2240'
 
 /** Изгиб рта по настроению: >0 улыбка, 0 прямой, <0 грусть */
 const SMILE: Record<AvatarMood, number> = {
-  drained: -0.6,
-  down: -0.3,
+  drained: -0.5,
+  down: -0.25,
   neutral: 0,
-  happy: 0.55,
-  hyped: 0.9,
-}
-
-/** Рот как изогнутая трубка: центр опускается/поднимается по curve (−вниз грусть, +вверх улыбка) */
-function Mouth({ curve }: { curve: number }) {
-  const geom = useMemo(() => {
-    const w = 0.18
-    const path = new CatmullRomCurve3([
-      new Vector3(-w, 0, 0),
-      new Vector3(0, curve * 0.18, 0.02),
-      new Vector3(w, 0, 0),
-    ])
-    return new TubeGeometry(path, 20, 0.028, 8, false)
-  }, [curve])
-  return (
-    <mesh position={[0, 0.4, 0.55]} geometry={geom}>
-      <meshStandardMaterial color={PALETTE.ink} />
-    </mesh>
-  )
-}
-
-/** Бровь-полоска; angle наклоняет (домиком у грусти, ровно у радости) */
-function Brow({ x, angle }: { x: number; angle: number }) {
-  return (
-    <mesh position={[x, 0.78, 0.5]} rotation={[0, 0, angle]}>
-      <boxGeometry args={[0.16, 0.035, 0.04]} />
-      <meshStandardMaterial color={HAIR} />
-    </mesh>
-  )
+  happy: 0.5,
+  hyped: 0.8,
 }
 
 /** Вся фигура: лёгкое вращение + парение/реакция по настроению */
@@ -54,16 +26,15 @@ function Hero({ mood, gender }: { mood: AvatarMood; gender: AvatarGender }) {
     const g = root.current
     if (!g) return
     const t = state.clock.elapsedTime
-    // только мягкое покачивание вокруг оси — без подпрыгивания на месте
+    // мягкое покачивание влево-вправо + подпрыгивание тем выше, чем бодрее
     g.rotation.y = Math.sin(t * 0.6) * 0.5
+    g.position.y = Math.sin(t * (1.2 + energy)) * (0.04 + energy * 0.12)
     // грустный чуть склонён вперёд, бодрый — прямой
     g.rotation.x = (0.5 - energy) * 0.18
   })
 
   const smile = SMILE[mood]
   const cheek = mood === 'happy' || mood === 'hyped' ? 0.6 : 0.3
-  /* грусть → брови домиком (внутренние края вверх), радость → лёгкий подъём наружу */
-  const browAngle = mood === 'drained' || mood === 'down' ? 0.4 : mood === 'hyped' ? -0.2 : 0
 
   return (
     <group ref={root}>
@@ -92,22 +63,21 @@ function Hero({ mood, gender }: { mood: AvatarMood; gender: AvatarGender }) {
         </>
       )}
 
-      {/* глаза: у выжатого прикрыты (сплюснуты по вертикали) */}
-      <mesh position={[-0.22, 0.6, 0.52]} scale={[1, mood === 'drained' ? 0.3 : 1, 1]}>
+      {/* глаза */}
+      <mesh position={[-0.22, 0.6, 0.52]}>
         <sphereGeometry args={[0.09, 16, 16]} />
         <meshStandardMaterial color={PALETTE.ink} />
       </mesh>
-      <mesh position={[0.22, 0.6, 0.52]} scale={[1, mood === 'drained' ? 0.3 : 1, 1]}>
+      <mesh position={[0.22, 0.6, 0.52]}>
         <sphereGeometry args={[0.09, 16, 16]} />
         <meshStandardMaterial color={PALETTE.ink} />
       </mesh>
 
-      {/* брови: домиком у грусти, ровно-приподняты у радости */}
-      <Brow x={-0.22} angle={browAngle} />
-      <Brow x={0.22} angle={-browAngle} />
-
-      {/* рот */}
-      <Mouth curve={smile} />
+      {/* рот — тор-дуга, знак изгиба = настроение */}
+      <mesh position={[0, 0.4 - smile * 0.04, 0.54]} rotation={[0, 0, smile >= 0 ? Math.PI : 0]}>
+        <torusGeometry args={[0.16, 0.03, 8, 24, Math.abs(smile) * Math.PI + 0.2]} />
+        <meshStandardMaterial color={PALETTE.ink} />
+      </mesh>
 
       {/* щёчки */}
       <mesh position={[-0.38, 0.45, 0.42]}>
