@@ -1,4 +1,4 @@
-import type { AvatarMood } from '../components/avatar-shared'
+import type { AvatarMood } from '../components/Avatar'
 
 export interface MoodDef {
   /** Значение чек-ина 1–5 */
