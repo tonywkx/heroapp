@@ -125,7 +125,7 @@ export function Dashboard() {
       </Card>
 
       {/* Трек наград */}
-      <RewardTrack level={level} />
+      <RewardTrack level={level} totalXp={totalXp} />
 
       {/* Квесты */}
       <section className="flex flex-col gap-3">
