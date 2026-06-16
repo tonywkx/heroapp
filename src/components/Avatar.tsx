@@ -1,10 +1,30 @@
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
+import { PALETTE } from '../lib/palette'
 
-export type AvatarMood = 'happy' | 'neutral' | 'tired'
+/** Настроения от подавленного к восторженному (совпадают со шкалой mood 1–5) */
+export type AvatarMood = 'drained' | 'down' | 'neutral' | 'happy' | 'hyped'
 
 interface AvatarProps {
   mood?: AvatarMood
   size?: number
+}
+
+/* Форма рта под каждое настроение */
+const MOUTHS: Record<AvatarMood, string> = {
+  drained: 'M 40 58 Q 50 50 60 58', // грустная дуга
+  down: 'M 41 57 Q 50 53 59 57', // лёгкая грусть
+  neutral: 'M 42 55 L 58 55', // прямая линия
+  happy: 'M 40 53 Q 50 61 60 53', // улыбка
+  hyped: 'M 39 52 Q 50 66 61 52 Z', // широкий открытый смех
+}
+
+/** Числовой «уровень бодрости» 0..1 — управляет силой реакции-анимации */
+const ENERGY: Record<AvatarMood, number> = {
+  drained: 0,
+  down: 0.25,
+  neutral: 0.5,
+  happy: 0.8,
+  hyped: 1,
 }
 
 /**
@@ -12,83 +32,183 @@ interface AvatarProps {
  * Интерфейс компонента не меняется при замене внутренностей на 3D (react-three-fiber).
  */
 export function Avatar({ mood = 'happy', size = 190 }: AvatarProps) {
-  const mouth = {
-    happy: 'M 40 52 Q 50 62 60 52',
-    neutral: 'M 42 55 L 58 55',
-    tired: 'M 41 58 Q 50 51 59 58',
-  }[mood]
+  const reduce = useReducedMotion()
+  const energy = ENERGY[mood]
+  const happy = mood === 'happy' || mood === 'hyped'
+  const sad = mood === 'drained' || mood === 'down'
 
+  /* Постоянное парение: бодрый герой подпрыгивает выше и быстрее, выжатый — еле качается */
+  const floatY = reduce ? 0 : -3 - energy * 6
+  const floatDur = 2.8 - energy * 0.8
+
+  /* key=mood перезапускает анимацию входа при каждой смене настроения — «реакция» */
   return (
     <motion.div
-      animate={{ y: [0, -6, 0] }}
-      transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
+      key={mood}
+      initial={reduce ? false : { scale: 0.9, rotate: sad ? -4 : 4 }}
+      animate={{
+        scale: 1,
+        rotate: 0,
+        y: reduce ? 0 : [0, floatY, 0],
+      }}
+      transition={{
+        scale: { type: 'spring', stiffness: 320, damping: 12 },
+        rotate: { type: 'spring', stiffness: 320, damping: 12 },
+        y: { duration: floatDur, repeat: Infinity, ease: 'easeInOut' },
+      }}
       style={{ width: size, height: size * 1.32 }}
       className="mx-auto"
     >
       <svg viewBox="0 0 100 132" className="drop-shadow-[0_6px_0_var(--color-ink)]">
         <defs>
           <linearGradient id="hoodie-grad" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#c168ff" />
+            <stop offset="0%" stopColor={PALETTE.grape} />
             <stop offset="100%" stopColor="#7a3fd4" />
           </linearGradient>
         </defs>
 
         {/* ноги */}
-        <rect x="36" y="96" width="11" height="24" rx="5.5" fill="#3b2a6e" stroke="#0d0526" strokeWidth="3" />
-        <rect x="53" y="96" width="11" height="24" rx="5.5" fill="#3b2a6e" stroke="#0d0526" strokeWidth="3" />
+        <rect x="36" y="96" width="11" height="24" rx="5.5" fill="#3b2a6e" stroke={PALETTE.ink} strokeWidth="3" />
+        <rect x="53" y="96" width="11" height="24" rx="5.5" fill="#3b2a6e" stroke={PALETTE.ink} strokeWidth="3" />
         {/* кроссовки */}
-        <ellipse cx="41" cy="122" rx="9" ry="5.5" fill="#ffcf3f" stroke="#0d0526" strokeWidth="3" />
-        <ellipse cx="59" cy="122" rx="9" ry="5.5" fill="#ffcf3f" stroke="#0d0526" strokeWidth="3" />
+        <ellipse cx="41" cy="122" rx="9" ry="5.5" fill={PALETTE.sunburst} stroke={PALETTE.ink} strokeWidth="3" />
+        <ellipse cx="59" cy="122" rx="9" ry="5.5" fill={PALETTE.sunburst} stroke={PALETTE.ink} strokeWidth="3" />
 
-        {/* руки (капсулы: внешний ink-контур + заливка худи) */}
-        <line x1="29" y1="74" x2="21" y2="91" stroke="#0d0526" strokeWidth="13" strokeLinecap="round" />
-        <line x1="71" y1="74" x2="79" y2="91" stroke="#0d0526" strokeWidth="13" strokeLinecap="round" />
-        <line x1="29" y1="74" x2="21" y2="91" stroke="url(#hoodie-grad)" strokeWidth="8" strokeLinecap="round" />
-        <line x1="71" y1="74" x2="79" y2="91" stroke="url(#hoodie-grad)" strokeWidth="8" strokeLinecap="round" />
-        {/* ладошки */}
-        <circle cx="20" cy="93" r="4.5" fill="#ffd9b3" stroke="#0d0526" strokeWidth="2.5" />
-        <circle cx="80" cy="93" r="4.5" fill="#ffd9b3" stroke="#0d0526" strokeWidth="2.5" />
-
-        {/* худи */}
-        <path
-          d="M 36 64 L 64 64 Q 71 64 72 71 L 74 93 Q 74 100 67 100 L 33 100 Q 26 100 26 93 L 28 71 Q 29 64 36 64 Z"
-          fill="url(#hoodie-grad)"
-          stroke="#0d0526"
-          strokeWidth="3.5"
-        />
-        {/* шнурки капюшона */}
-        <line x1="46" y1="68" x2="46" y2="76" stroke="#0d0526" strokeWidth="2" strokeLinecap="round" />
-        <line x1="54" y1="68" x2="54" y2="76" stroke="#0d0526" strokeWidth="2" strokeLinecap="round" />
+        {/* руки: на радости вскинуты вверх, в норме/грусти — опущены */}
+        <ArmsAndHoodie raised={mood === 'hyped'} />
 
         {/* голова */}
-        <circle cx="50" cy="38" r="26" fill="#ffd9b3" stroke="#0d0526" strokeWidth="3.5" />
-        {/* волосы — задорные вихры */}
+        <circle cx="50" cy="38" r="26" fill="#ffd9b3" stroke={PALETTE.ink} strokeWidth="3.5" />
+        {/* волосы — тёмные задорные вихры */}
         <path
           d="M 25 36 Q 22 14 38 10 Q 43 3 50 8 Q 57 1 63 8 Q 78 13 75 36 Q 68 24 59 25 Q 50 15 42 25 Q 32 23 25 36 Z"
-          fill="#ff9440"
-          stroke="#0d0526"
+          fill="#2a2240"
+          stroke={PALETTE.ink}
           strokeWidth="3"
           strokeLinejoin="round"
         />
 
-        {/* брови усталости */}
-        {mood === 'tired' && (
+        {/* брови: у грустных — домиком, у заряженных — приподняты */}
+        {sad && (
           <>
-            <line x1="33" y1="36" x2="45" y2="39" stroke="#0d0526" strokeWidth="2.5" strokeLinecap="round" />
-            <line x1="67" y1="36" x2="55" y2="39" stroke="#0d0526" strokeWidth="2.5" strokeLinecap="round" />
+            <line x1="33" y1="36" x2="45" y2="39" stroke={PALETTE.ink} strokeWidth="2.5" strokeLinecap="round" />
+            <line x1="67" y1="36" x2="55" y2="39" stroke={PALETTE.ink} strokeWidth="2.5" strokeLinecap="round" />
           </>
         )}
+        {mood === 'hyped' && (
+          <>
+            <line x1="33" y1="34" x2="45" y2="33" stroke={PALETTE.ink} strokeWidth="2.5" strokeLinecap="round" />
+            <line x1="67" y1="34" x2="55" y2="33" stroke={PALETTE.ink} strokeWidth="2.5" strokeLinecap="round" />
+          </>
+        )}
+
         {/* глаза */}
-        <circle cx="40" cy="44" r="6" fill="white" stroke="#0d0526" strokeWidth="2.5" />
-        <circle cx="60" cy="44" r="6" fill="white" stroke="#0d0526" strokeWidth="2.5" />
-        <circle cx="41.5" cy="45" r="2.8" fill="#0d0526" />
-        <circle cx="61.5" cy="45" r="2.8" fill="#0d0526" />
+        <Eyes mood={mood} />
+
         {/* рот */}
-        <path d={mouth} fill="none" stroke="#0d0526" strokeWidth="3" strokeLinecap="round" />
-        {/* щёчки */}
-        <circle cx="31" cy="51" r="4" fill="#ff4f7b" opacity="0.45" />
-        <circle cx="69" cy="51" r="4" fill="#ff4f7b" opacity="0.45" />
+        <path
+          d={MOUTHS[mood]}
+          fill={mood === 'hyped' ? PALETTE.ink : 'none'}
+          stroke={PALETTE.ink}
+          strokeWidth="3"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+
+        {/* щёчки — ярче у радостных */}
+        <circle cx="31" cy="51" r="4" fill={PALETTE.blaze} opacity={happy ? 0.6 : 0.35} />
+        <circle cx="69" cy="51" r="4" fill={PALETTE.blaze} opacity={happy ? 0.6 : 0.35} />
+
+        {/* искорки восторга у «огонь» */}
+        {mood === 'hyped' && !reduce && <Sparkles />}
       </svg>
     </motion.div>
+  )
+}
+
+/** Руки + худи. При raised руки вскинуты вверх (поза «ура!») */
+function ArmsAndHoodie({ raised }: { raised: boolean }) {
+  const arm = raised
+    ? { l: { x: 24, y: 60 }, r: { x: 76, y: 60 } }
+    : { l: { x: 21, y: 91 }, r: { x: 79, y: 91 } }
+  const hand = raised
+    ? { l: { x: 24, y: 58 }, r: { x: 76, y: 58 } }
+    : { l: { x: 20, y: 93 }, r: { x: 80, y: 93 } }
+  return (
+    <>
+      {/* руки (капсулы: внешний ink-контур + заливка худи) */}
+      <line x1="29" y1="74" x2={arm.l.x} y2={arm.l.y} stroke={PALETTE.ink} strokeWidth="13" strokeLinecap="round" />
+      <line x1="71" y1="74" x2={arm.r.x} y2={arm.r.y} stroke={PALETTE.ink} strokeWidth="13" strokeLinecap="round" />
+      <line x1="29" y1="74" x2={arm.l.x} y2={arm.l.y} stroke="url(#hoodie-grad)" strokeWidth="8" strokeLinecap="round" />
+      <line x1="71" y1="74" x2={arm.r.x} y2={arm.r.y} stroke="url(#hoodie-grad)" strokeWidth="8" strokeLinecap="round" />
+      {/* ладошки */}
+      <circle cx={hand.l.x} cy={hand.l.y} r="4.5" fill="#ffd9b3" stroke={PALETTE.ink} strokeWidth="2.5" />
+      <circle cx={hand.r.x} cy={hand.r.y} r="4.5" fill="#ffd9b3" stroke={PALETTE.ink} strokeWidth="2.5" />
+
+      {/* худи */}
+      <path
+        d="M 36 64 L 64 64 Q 71 64 72 71 L 74 93 Q 74 100 67 100 L 33 100 Q 26 100 26 93 L 28 71 Q 29 64 36 64 Z"
+        fill="url(#hoodie-grad)"
+        stroke={PALETTE.ink}
+        strokeWidth="3.5"
+      />
+      {/* шнурки капюшона */}
+      <line x1="46" y1="68" x2="46" y2="76" stroke={PALETTE.ink} strokeWidth="2" strokeLinecap="round" />
+      <line x1="54" y1="68" x2="54" y2="76" stroke={PALETTE.ink} strokeWidth="2" strokeLinecap="round" />
+    </>
+  )
+}
+
+/** Глаза: довольные — дуги-полумесяцы, выжатый — прикрытые, остальные — точки */
+function Eyes({ mood }: { mood: AvatarMood }) {
+  if (mood === 'hyped') {
+    return (
+      <>
+        <path d="M 34 45 Q 40 38 46 45" fill="none" stroke={PALETTE.ink} strokeWidth="3" strokeLinecap="round" />
+        <path d="M 54 45 Q 60 38 66 45" fill="none" stroke={PALETTE.ink} strokeWidth="3" strokeLinecap="round" />
+      </>
+    )
+  }
+  if (mood === 'drained') {
+    return (
+      <>
+        <path d="M 34 45 L 46 45" stroke={PALETTE.ink} strokeWidth="3" strokeLinecap="round" />
+        <path d="M 54 45 L 66 45" stroke={PALETTE.ink} strokeWidth="3" strokeLinecap="round" />
+      </>
+    )
+  }
+  /* обычные глаза-бусины; на улыбке зрачок чуть выше (взгляд бодрее) */
+  const pupilY = mood === 'happy' ? 43.5 : 45
+  return (
+    <>
+      <circle cx="40" cy="44" r="6" fill="white" stroke={PALETTE.ink} strokeWidth="2.5" />
+      <circle cx="60" cy="44" r="6" fill="white" stroke={PALETTE.ink} strokeWidth="2.5" />
+      <circle cx="41.5" cy={pupilY} r="2.8" fill={PALETTE.ink} />
+      <circle cx="61.5" cy={pupilY} r="2.8" fill={PALETTE.ink} />
+    </>
+  )
+}
+
+/** Мерцающие искорки вокруг головы — фон восторга */
+function Sparkles() {
+  const dots = [
+    { x: 18, y: 22 },
+    { x: 82, y: 26 },
+    { x: 22, y: 8 },
+    { x: 78, y: 10 },
+  ]
+  return (
+    <>
+      {dots.map((d, i) => (
+        <motion.path
+          key={i}
+          d={`M ${d.x} ${d.y - 4} L ${d.x + 1.4} ${d.y - 1.4} L ${d.x + 4} ${d.y} L ${d.x + 1.4} ${d.y + 1.4} L ${d.x} ${d.y + 4} L ${d.x - 1.4} ${d.y + 1.4} L ${d.x - 4} ${d.y} L ${d.x - 1.4} ${d.y - 1.4} Z`}
+          fill={PALETTE.sunburst}
+          initial={{ scale: 0, opacity: 0 }}
+          animate={{ scale: [0, 1, 0], opacity: [0, 1, 0] }}
+          transition={{ duration: 1.4, repeat: Infinity, delay: i * 0.35, ease: 'easeInOut' }}
+        />
+      ))}
+    </>
   )
 }

@@ -28,13 +28,20 @@ export function MoodCheckin() {
           const selected = todayMood === m.value
           return (
             <motion.button
-              key={m.value}
               type="button"
               aria-pressed={selected}
               aria-label={m.label}
               title={m.label}
               onClick={() => checkIn(m.value)}
-              animate={{ scale: selected ? 1.12 : 1 }}
+              /* key завязан на selected: выбор эмодзи перезапускает «всплеск» */
+              key={`${m.value}-${selected}`}
+              initial={false}
+              animate={
+                selected
+                  ? { scale: [1, 1.35, 1.12], rotate: [0, -8, 0] }
+                  : { scale: 1, rotate: 0 }
+              }
+              transition={{ type: 'spring', stiffness: 400, damping: 12 }}
               whileTap={{ y: 3, boxShadow: '0 1px 0 var(--color-ink)' }}
               className={`sticker-sm gloss grid h-12 w-12 shrink-0 cursor-pointer select-none place-items-center text-2xl ${
                 selected ? 'bg-grape' : 'bg-panel-deep'

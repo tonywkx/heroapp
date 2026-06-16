@@ -19,12 +19,18 @@ export const MOODS: MoodDef[] = [
   { value: 5, emoji: '🤩', label: 'Огонь!', color: 'volt' },
 ]
 
-/** Настроение аватара по чек-ину; без чек-ина герой по умолчанию бодрый */
+/** Настроение аватара по чек-ину 1–5 (1:1 со шкалой); без чек-ина — бодрый */
+const MOOD_TO_AVATAR: Record<number, AvatarMood> = {
+  1: 'drained',
+  2: 'down',
+  3: 'neutral',
+  4: 'happy',
+  5: 'hyped',
+}
+
 export function avatarMoodFromCheckin(mood: number | null): AvatarMood {
   if (mood === null) return 'happy'
-  if (mood <= 2) return 'tired'
-  if (mood === 3) return 'neutral'
-  return 'happy'
+  return MOOD_TO_AVATAR[mood] ?? 'neutral'
 }
 
 const PHRASES: Record<number, string> = {
