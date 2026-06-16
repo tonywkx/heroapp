@@ -42,3 +42,28 @@ export function todayKey(): string {
 export function isQuestDoneToday(completedOn: string | null): boolean {
   return completedOn === todayKey()
 }
+
+/** YYYY-MM-DD за N дней назад от сегодня */
+function dayKeyAgo(daysAgo: number): string {
+  const d = new Date()
+  d.setDate(d.getDate() - daysAgo)
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${d.getFullYear()}-${m}-${day}`
+}
+
+/**
+ * Длина текущего стрика по множеству активных дней (дни в формате YYYY-MM-DD,
+ * когда был выполнен хоть один квест). Считаем подряд назад от сегодня.
+ * Стрик не рвётся, если сегодня ещё нет активности, но вчера была — день ещё впереди.
+ */
+export function currentStreak(activeDays: Set<string>): number {
+  let streak = 0
+  // если сегодня пусто, начинаем отсчёт со вчера (день не считается пропущенным до конца суток)
+  let start = activeDays.has(dayKeyAgo(0)) ? 0 : 1
+  for (let i = start; ; i++) {
+    if (activeDays.has(dayKeyAgo(i))) streak++
+    else break
+  }
+  return streak
+}

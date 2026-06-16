@@ -18,6 +18,15 @@ import { useQuests } from '../store/quests'
 import { useMood } from '../store/mood'
 import { useAuth } from '../store/auth'
 
+/** «день / дня / дней» по числу */
+function streakWord(n: number): string {
+  const mod10 = n % 10
+  const mod100 = n % 100
+  if (mod10 === 1 && mod100 !== 11) return 'день'
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'дня'
+  return 'дней'
+}
+
 export function Dashboard() {
   /* пер-полевые селекторы: меняется только нужный кусок, не весь дашборд */
   const quests = useQuests((s) => s.quests)
@@ -26,6 +35,7 @@ export function Dashboard() {
   const statXp = useQuests((s) => s.statXp)
   const name = useQuests((s) => s.name)
   const gender = useQuests((s) => s.gender)
+  const streak = useQuests((s) => s.streak)
   const loading = useQuests((s) => s.loading)
   const error = useQuests((s) => s.error)
   const load = useQuests((s) => s.load)
@@ -112,6 +122,14 @@ export function Dashboard() {
         <p className="mt-2 font-display text-sm font-extrabold uppercase text-frost">
           {name} · {titleForLevel(level)}
         </p>
+        {streak > 0 && (
+          <div className="mt-2 inline-flex items-center gap-1.5 sticker-sm bg-tang/20 px-3 py-1 font-display text-xs font-extrabold text-tang">
+            <span>🔥</span>
+            <span>
+              Стрик: {streak} {streakWord(streak)}
+            </span>
+          </div>
+        )}
       </Card>
 
       {/* Ежедневный чек-ин настроения */}
