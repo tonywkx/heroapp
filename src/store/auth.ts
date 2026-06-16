@@ -14,7 +14,12 @@ interface AuthState {
   ready: boolean
   init: () => void
   signIn: (email: string, password: string) => Promise<AuthResult>
-  signUp: (name: string, email: string, password: string) => Promise<AuthResult>
+  signUp: (
+    name: string,
+    gender: string,
+    email: string,
+    password: string,
+  ) => Promise<AuthResult>
   signOut: () => Promise<void>
 }
 
@@ -53,11 +58,11 @@ export const useAuth = create<AuthState>((set) => ({
     return error ? { kind: 'error', message: error.message } : { kind: 'ok' }
   },
 
-  signUp: async (name, email, password) => {
+  signUp: async (name, gender, email, password) => {
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
-      options: { data: { name } },
+      options: { data: { name, gender } },
     })
     if (error) return { kind: 'error', message: error.message }
     /* включено подтверждение почты — сессии ещё нет */

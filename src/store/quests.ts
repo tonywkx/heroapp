@@ -3,6 +3,7 @@ import type { Quest, QuestType } from '../lib/quests'
 import { isQuestDoneToday } from '../lib/quests'
 import type { StatId } from '../lib/stats'
 import { STAT_LIST } from '../lib/stats'
+import type { AvatarGender } from '../components/Avatar'
 import { supabase } from '../lib/supabase'
 import { currentUserId } from './auth'
 
@@ -25,6 +26,7 @@ interface QuestState {
   gold: number
   statXp: Record<StatId, number>
   name: string
+  gender: AvatarGender
   loading: boolean
   error: boolean
   load: () => Promise<void>
@@ -77,13 +79,14 @@ export const useQuests = create<QuestState>((set, get) => ({
   gold: 0,
   statXp: EMPTY_STAT_XP,
   name: '',
+  gender: 'neutral',
   loading: true,
   error: false,
 
   load: async () => {
     set({ loading: true, error: false })
     const [profileRes, questsRes] = await Promise.all([
-      supabase.from('profiles').select('name, total_xp, gold, stat_xp').single(),
+      supabase.from('profiles').select('name, gender, total_xp, gold, stat_xp').single(),
       supabase.from('quests').select('*').order('created_at', { ascending: false }),
     ])
     if (profileRes.error || questsRes.error) {
@@ -94,6 +97,7 @@ export const useQuests = create<QuestState>((set, get) => ({
       loading: false,
       error: false,
       name: profileRes.data.name,
+      gender: (profileRes.data.gender ?? 'neutral') as AvatarGender,
       totalXp: profileRes.data.total_xp,
       gold: profileRes.data.gold,
       statXp: { ...EMPTY_STAT_XP, ...profileRes.data.stat_xp },
@@ -108,6 +112,7 @@ export const useQuests = create<QuestState>((set, get) => ({
       gold: 0,
       statXp: EMPTY_STAT_XP,
       name: '',
+      gender: 'neutral',
       loading: true,
       error: false,
     }),
