@@ -12,7 +12,9 @@ import { MoodCheckin } from '../components/MoodCheckin'
 import { RewardTrack } from '../components/RewardTrack'
 import { LevelUpOverlay } from '../components/LevelUpOverlay'
 import { XpToast } from '../components/XpToast'
+import type { StatId } from '../lib/stats'
 import { STAT_LIST, levelFromXp, titleForLevel } from '../lib/stats'
+import { balanceHint } from '../lib/balance'
 import { avatarMoodFromCheckin } from '../lib/mood'
 import { useQuests } from '../store/quests'
 import { useMood } from '../store/mood'
@@ -45,6 +47,8 @@ export function Dashboard() {
   const signOut = useAuth((s) => s.signOut)
   const todayMood = useMood((s) => s.todayMood)
   const [sheetOpen, setSheetOpen] = useState(false)
+  /** стат, с которым открыть форму (подставляется из подсказки баланса) */
+  const [presetStat, setPresetStat] = useState<StatId | undefined>(undefined)
   const { level, intoLevel, needed } = levelFromXp(totalXp)
 
   useEffect(() => {
@@ -60,6 +64,14 @@ export function Dashboard() {
     const radarMax = Math.max(100, ...STAT_LIST.map((s) => statXp[s.id]))
     return STAT_LIST.map((s) => statXp[s.id] / radarMax)
   }, [statXp])
+
+  /* анти-выгорание: подсказка при перекосе билда */
+  const hint = useMemo(() => balanceHint(statXp), [statXp])
+
+  function openSheet(stat?: StatId) {
+    setPresetStat(stat)
+    setSheetOpen(true)
+  }
 
   if (loading) {
     return (
@@ -143,6 +155,17 @@ export function Dashboard() {
         <StatRadar values={radarValues} />
       </Card>
 
+      {/* Анти-выгорание: мягкая подсказка при перекосе билда */}
+      {hint && (
+        <Card className="flex items-center gap-3 bg-grape/15">
+          <span className="text-2xl">🌱</span>
+          <p className="flex-1 text-sm font-bold text-frost">{hint.message}</p>
+          <Button variant="ghost" onClick={() => openSheet(hint.stat)}>
+            Квест
+          </Button>
+        </Card>
+      )}
+
       {/* Трек наград */}
       <RewardTrack level={level} totalXp={totalXp} />
 
@@ -152,7 +175,7 @@ export function Dashboard() {
           <h2 className="font-display text-sm font-extrabold uppercase text-mist">
             Квесты
           </h2>
-          <Button onClick={() => setSheetOpen(true)}>+ Квест</Button>
+          <Button onClick={() => openSheet()}>+ Квест</Button>
         </div>
 
         {quests.length === 0 && (
@@ -211,7 +234,11 @@ export function Dashboard() {
         </AnimatePresence>
       </section>
 
-      <AddQuestSheet open={sheetOpen} onClose={() => setSheetOpen(false)} />
+      <AddQuestSheet
+        open={sheetOpen}
+        initialStat={presetStat}
+        onClose={() => setSheetOpen(false)}
+      />
       <LevelUpOverlay />
       <XpToast />
     </div>
