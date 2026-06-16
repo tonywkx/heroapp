@@ -73,11 +73,9 @@ apple-touch). Данные Supabase офлайн НЕ кэшируем — кэ�
 - `src/lib/` — чистая логика без React (statы, XP, квесты, supabase-клиент)
 - `src/store/` — Zustand-сторы (auth, quests)
 - `src/pages/` — экраны (Dashboard, …)
-- `Avatar` — чёрный ящик: обёртка в `Avatar.tsx` лениво грузит 3D-чиби (`Avatar3D`,
-  react-three-fiber), на время загрузки и при reduced-motion показывает SVG-фолбэк
-  (`Avatar2D`). Типы/ENERGY — в `avatar-shared.ts` (импортировать типы оттуда, чтобы
-  не тянуть three.js). Интерфейс (`mood`, `gender`, `size`) менять нельзя без согласования.
-  `gender` (female/male/neutral) хранится в profiles, выбирается при регистрации.
+- `Avatar` — чёрный ящик: внутри сейчас SVG-человечек (чиби), позже 3D; интерфейс
+  (`mood`, `gender`, `size`) менять нельзя без согласования. `gender` (female/male/
+  neutral) хранится в profiles, выбирается при регистрации, влияет на причёску/силуэт.
 
 ## Конвенции
 
