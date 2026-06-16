@@ -25,6 +25,7 @@ export function Dashboard() {
   const gold = useQuests((s) => s.gold)
   const statXp = useQuests((s) => s.statXp)
   const name = useQuests((s) => s.name)
+  const gender = useQuests((s) => s.gender)
   const loading = useQuests((s) => s.loading)
   const error = useQuests((s) => s.error)
   const load = useQuests((s) => s.load)
@@ -107,7 +108,7 @@ export function Dashboard() {
         >
           Выйти
         </button>
-        <Avatar mood={avatarMoodFromCheckin(todayMood)} />
+        <Avatar mood={avatarMoodFromCheckin(todayMood)} gender={gender} />
         <p className="mt-2 font-display text-sm font-extrabold uppercase text-frost">
           {name} · {titleForLevel(level)}
         </p>

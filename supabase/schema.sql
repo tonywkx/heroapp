@@ -5,6 +5,8 @@
 create table public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
   name text not null default 'Герой',
+  -- Пол героя: влияет на внешний вид аватара
+  gender text not null default 'neutral' check (gender in ('female', 'male', 'neutral')),
   total_xp integer not null default 0,
   gold integer not null default 0,
   stat_xp jsonb not null default '{"str":0,"int":0,"mnd":0,"cha":0,"gld":0}',
@@ -176,8 +178,12 @@ security definer
 set search_path = public
 as $$
 begin
-  insert into public.profiles (id, name)
-  values (new.id, coalesce(new.raw_user_meta_data ->> 'name', 'Герой'));
+  insert into public.profiles (id, name, gender)
+  values (
+    new.id,
+    coalesce(new.raw_user_meta_data ->> 'name', 'Герой'),
+    coalesce(new.raw_user_meta_data ->> 'gender', 'neutral')
+  );
   return new;
 end;
 $$;

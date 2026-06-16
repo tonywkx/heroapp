@@ -4,9 +4,27 @@ import { PALETTE } from '../lib/palette'
 /** Настроения от подавленного к восторженному (совпадают со шкалой mood 1–5) */
 export type AvatarMood = 'drained' | 'down' | 'neutral' | 'happy' | 'hyped'
 
+/** Пол героя — влияет на причёску, силуэт и одежду */
+export type AvatarGender = 'female' | 'male' | 'neutral'
+
 interface AvatarProps {
   mood?: AvatarMood
+  gender?: AvatarGender
   size?: number
+}
+
+const HAIR = '#2a2240' // тёмные волосы
+
+/* Причёска поверх головы под каждый пол */
+const TOP_HAIR: Record<AvatarGender, string> = {
+  // короткие задорные вихры
+  male: 'M 25 36 Q 22 14 38 10 Q 43 3 50 8 Q 57 1 63 8 Q 78 13 75 36 Q 68 24 59 25 Q 50 15 42 25 Q 32 23 25 36 Z',
+  // мягкая чёлка с пробором
+  female:
+    'M 24 38 Q 20 12 50 9 Q 80 12 76 38 Q 70 26 58 26 Q 54 18 50 24 Q 46 18 42 26 Q 30 26 24 38 Z',
+  // ровная аккуратная шапка волос
+  neutral:
+    'M 25 36 Q 24 14 50 11 Q 76 14 75 36 Q 66 25 50 24 Q 34 25 25 36 Z',
 }
 
 /* Форма рта под каждое настроение */
@@ -31,7 +49,7 @@ const ENERGY: Record<AvatarMood, number> = {
  * Персонаж игрока — чиби-человечек из SVG-слоёв (волосы, лицо, худи, кроссовки).
  * Интерфейс компонента не меняется при замене внутренностей на 3D (react-three-fiber).
  */
-export function Avatar({ mood = 'happy', size = 190 }: AvatarProps) {
+export function Avatar({ mood = 'happy', gender = 'neutral', size = 190 }: AvatarProps) {
   const reduce = useReducedMotion()
   const energy = ENERGY[mood]
   const happy = mood === 'happy' || mood === 'hyped'
@@ -74,15 +92,37 @@ export function Avatar({ mood = 'happy', size = 190 }: AvatarProps) {
         <ellipse cx="41" cy="122" rx="9" ry="5.5" fill={PALETTE.sunburst} stroke={PALETTE.ink} strokeWidth="3" />
         <ellipse cx="59" cy="122" rx="9" ry="5.5" fill={PALETTE.sunburst} stroke={PALETTE.ink} strokeWidth="3" />
 
+        {/* женский силуэт: поверх штанин — юбка-трапеция */}
+        {gender === 'female' && (
+          <path
+            d="M 35 92 L 65 92 L 72 110 Q 50 116 28 110 Z"
+            fill="#7a3fd4"
+            stroke={PALETTE.ink}
+            strokeWidth="3"
+            strokeLinejoin="round"
+          />
+        )}
+
+        {/* длинные пряди за головой — только женский силуэт */}
+        {gender === 'female' && (
+          <path
+            d="M 26 30 Q 18 50 24 74 Q 28 64 32 62 Q 28 44 34 30 Z M 74 30 Q 82 50 76 74 Q 72 64 68 62 Q 72 44 66 30 Z"
+            fill={HAIR}
+            stroke={PALETTE.ink}
+            strokeWidth="3"
+            strokeLinejoin="round"
+          />
+        )}
+
         {/* руки: на радости вскинуты вверх, в норме/грусти — опущены */}
         <ArmsAndHoodie raised={mood === 'hyped'} />
 
         {/* голова */}
         <circle cx="50" cy="38" r="26" fill="#ffd9b3" stroke={PALETTE.ink} strokeWidth="3.5" />
-        {/* волосы — тёмные задорные вихры */}
+        {/* волосы поверх головы — причёска под пол */}
         <path
-          d="M 25 36 Q 22 14 38 10 Q 43 3 50 8 Q 57 1 63 8 Q 78 13 75 36 Q 68 24 59 25 Q 50 15 42 25 Q 32 23 25 36 Z"
-          fill="#2a2240"
+          d={TOP_HAIR[gender]}
+          fill={HAIR}
           stroke={PALETTE.ink}
           strokeWidth="3"
           strokeLinejoin="round"
