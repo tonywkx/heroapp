@@ -2,7 +2,16 @@ import { create } from 'zustand'
 import type { Quest, QuestType } from '../lib/quests'
 import { currentStreak, isQuestDoneToday } from '../lib/quests'
 import type { StatId } from '../lib/stats'
-import { STAT_LIST } from '../lib/stats'
+import { STAT_LIST, levelFromXp } from '../lib/stats'
+import type { CosmeticSlot, EquippedCosmetics } from '../lib/cosmetics'
+import {
+  EMPTY_EQUIPPED,
+  cosmeticById,
+  equip,
+  sanitizeEquipped,
+  unequip,
+} from '../lib/cosmetics'
+import { LOW_MOOD } from '../lib/care'
 import type { AvatarGender } from '../components/Avatar'
 import { supabase } from '../lib/supabase'
 import { currentUserId } from './auth'
@@ -28,6 +37,7 @@ interface QuestState {
   name: string
   gender: AvatarGender
   streak: number
+  equipped: EquippedCosmetics
   loading: boolean
   error: boolean
   load: () => Promise<void>
@@ -35,6 +45,8 @@ interface QuestState {
   addQuest: (q: NewQuest) => Promise<boolean>
   toggleQuest: (id: string) => Promise<void>
   removeQuest: (id: string) => Promise<void>
+  /** Надеть (rewardId) или снять (null) косметику в слоте. Пишет profiles.equipped. */
+  setEquipped: (slot: CosmeticSlot, rewardId: string | null) => Promise<void>
 }
 
 const EMPTY_STAT_XP: Record<StatId, number> = Object.fromEntries(
@@ -74,11 +86,19 @@ function applyProfile(set: (p: Partial<QuestState>) => void, p: ProfileAggregate
   })
 }
 
-/** Загрузить дни активности из лога и пересчитать стрик */
+/**
+ * Пересчитать стрик: дни активности из лога + «дни отдыха» (низкое настроение).
+ * День отдыха не рвёт стрик — мост через честно отмеченную паузу.
+ */
 async function fetchStreak(): Promise<number> {
-  const { data, error } = await supabase.from('quest_completions').select('day')
-  if (error || !data) return 0
-  return currentStreak(new Set(data.map((r) => r.day as string)))
+  const [completions, moods] = await Promise.all([
+    supabase.from('quest_completions').select('day'),
+    supabase.from('mood_checkins').select('day, mood').lte('mood', LOW_MOOD),
+  ])
+  if (completions.error || !completions.data) return 0
+  const activeDays = new Set(completions.data.map((r) => r.day as string))
+  const rest = new Set((moods.data ?? []).map((r) => r.day as string))
+  return currentStreak(activeDays, rest)
 }
 
 export const useQuests = create<QuestState>((set, get) => ({
@@ -89,13 +109,17 @@ export const useQuests = create<QuestState>((set, get) => ({
   name: '',
   gender: 'neutral',
   streak: 0,
+  equipped: EMPTY_EQUIPPED,
   loading: true,
   error: false,
 
   load: async () => {
     set({ loading: true, error: false })
     const [profileRes, questsRes, streak] = await Promise.all([
-      supabase.from('profiles').select('name, gender, total_xp, gold, stat_xp').single(),
+      supabase
+        .from('profiles')
+        .select('name, gender, total_xp, gold, stat_xp, equipped')
+        .single(),
       supabase.from('quests').select('*').order('created_at', { ascending: false }),
       fetchStreak(),
     ])
@@ -103,14 +127,17 @@ export const useQuests = create<QuestState>((set, get) => ({
       set({ loading: false, error: true })
       return
     }
+    const totalXp = profileRes.data.total_xp
     set({
       loading: false,
       error: false,
       name: profileRes.data.name,
       gender: (profileRes.data.gender ?? 'neutral') as AvatarGender,
-      totalXp: profileRes.data.total_xp,
+      totalXp,
       gold: profileRes.data.gold,
       statXp: { ...EMPTY_STAT_XP, ...profileRes.data.stat_xp },
+      /* снимаем то, что больше не открыто по уровню (защита от рассинхрона) */
+      equipped: sanitizeEquipped(profileRes.data.equipped, levelFromXp(totalXp).level),
       quests: (questsRes.data as QuestRow[]).map(mapRow),
       streak,
     })
@@ -125,6 +152,7 @@ export const useQuests = create<QuestState>((set, get) => ({
       name: '',
       gender: 'neutral',
       streak: 0,
+      equipped: EMPTY_EQUIPPED,
       loading: true,
       error: false,
     }),
@@ -174,5 +202,20 @@ export const useQuests = create<QuestState>((set, get) => ({
     }
     /* пересчитанный профиль: списывает XP/золото за удалённый квест */
     applyProfile(set, data as ProfileAggregate)
+  },
+
+  setEquipped: async (slot, rewardId) => {
+    const prev = get().equipped
+    const reward = rewardId ? cosmeticById(rewardId) : undefined
+    /* надеть валидную награду в её слот, иначе — снять слот */
+    const next =
+      reward && reward.slot === slot ? equip(prev, reward) : unequip(prev, slot)
+    /* оптимистично — мгновенный отклик; equipped это настройка игрока, не агрегат */
+    set({ equipped: next })
+    const { error } = await supabase
+      .from('profiles')
+      .update({ equipped: next })
+      .eq('id', currentUserId())
+    if (error) set({ equipped: prev })
   },
 }))
