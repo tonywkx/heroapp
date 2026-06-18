@@ -11,6 +11,7 @@ import {
   sanitizeEquipped,
   unequip,
 } from '../lib/cosmetics'
+import { LOW_MOOD } from '../lib/care'
 import type { AvatarGender } from '../components/Avatar'
 import { supabase } from '../lib/supabase'
 import { currentUserId } from './auth'
@@ -85,11 +86,19 @@ function applyProfile(set: (p: Partial<QuestState>) => void, p: ProfileAggregate
   })
 }
 
-/** Загрузить дни активности из лога и пересчитать стрик */
+/**
+ * Пересчитать стрик: дни активности из лога + «дни отдыха» (низкое настроение).
+ * День отдыха не рвёт стрик — мост через честно отмеченную паузу.
+ */
 async function fetchStreak(): Promise<number> {
-  const { data, error } = await supabase.from('quest_completions').select('day')
-  if (error || !data) return 0
-  return currentStreak(new Set(data.map((r) => r.day as string)))
+  const [completions, moods] = await Promise.all([
+    supabase.from('quest_completions').select('day'),
+    supabase.from('mood_checkins').select('day, mood').lte('mood', LOW_MOOD),
+  ])
+  if (completions.error || !completions.data) return 0
+  const activeDays = new Set(completions.data.map((r) => r.day as string))
+  const rest = new Set((moods.data ?? []).map((r) => r.day as string))
+  return currentStreak(activeDays, rest)
 }
 
 export const useQuests = create<QuestState>((set, get) => ({

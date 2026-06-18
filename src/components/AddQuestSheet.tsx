@@ -13,22 +13,38 @@ interface AddQuestSheetProps {
   onClose: () => void
   /** Предвыбранный стат (например, из подсказки анти-выгорания) */
   initialStat?: StatId
+  /** Предвыбранная сложность (например, лёгкий восстановительный квест) */
+  initialDifficulty?: DifficultyId
+  /** Предвыбранный тип повторения */
+  initialType?: QuestType
+  /** Плейсхолдер поля «что сделать» (контекстная подсказка) */
+  initialPlaceholder?: string
 }
 
 /** Нижняя шторка создания собственного квеста */
-export function AddQuestSheet({ open, onClose, initialStat }: AddQuestSheetProps) {
+export function AddQuestSheet({
+  open,
+  onClose,
+  initialStat,
+  initialDifficulty,
+  initialType,
+  initialPlaceholder,
+}: AddQuestSheetProps) {
   const addQuest = useQuests((s) => s.addQuest)
   const [title, setTitle] = useState('')
   const [stat, setStat] = useState<StatId>(initialStat ?? 'str')
-  const [difficulty, setDifficulty] = useState<DifficultyId>('normal')
-  const [type, setType] = useState<QuestType>('once')
+  const [difficulty, setDifficulty] = useState<DifficultyId>(initialDifficulty ?? 'normal')
+  const [type, setType] = useState<QuestType>(initialType ?? 'once')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(false)
 
-  /* при открытии с предвыбранным статом — подставляем его */
+  /* при открытии с пресетами — подставляем их */
   useEffect(() => {
-    if (open && initialStat) setStat(initialStat)
-  }, [open, initialStat])
+    if (!open) return
+    if (initialStat) setStat(initialStat)
+    if (initialDifficulty) setDifficulty(initialDifficulty)
+    if (initialType) setType(initialType)
+  }, [open, initialStat, initialDifficulty, initialType])
 
   async function submit() {
     if (saving) return
@@ -75,7 +91,7 @@ export function AddQuestSheet({ open, onClose, initialStat }: AddQuestSheetProps
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && title.trim() && submit()}
-                placeholder="Например: пробежка 3 км"
+                placeholder={initialPlaceholder ?? 'Например: пробежка 3 км'}
                 maxLength={80}
                 autoFocus
                 className="mb-4"
