@@ -10,9 +10,12 @@ vi.mock('../lib/supabase', () => ({
     from: () => ({
       select: () => ({
         order: () => Promise.resolve({ data: [], error: null }),
-        single: () => Promise.resolve({ data: { name: 'Герой', gender: 'neutral', total_xp: 0, gold: 0, stat_xp: {} }, error: null }),
+        // fetchStreak фильтрует mood_checkins по настроению
+        lte: () => Promise.resolve({ data: [], error: null }),
+        single: () => Promise.resolve({ data: { name: 'Герой', gender: 'neutral', total_xp: 0, gold: 0, stat_xp: {}, equipped: null }, error: null }),
       }),
       insert: () => ({ select: () => ({ single: insertSingle }) }),
+      update: () => ({ eq: () => Promise.resolve({ data: null, error: null }) }),
     }),
   },
 }))
