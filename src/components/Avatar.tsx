@@ -1,5 +1,6 @@
 import { motion, useReducedMotion } from 'framer-motion'
 import { PALETTE } from '../lib/palette'
+import type { EquippedCosmetics } from '../lib/cosmetics'
 
 /** Настроения от подавленного к восторженному (совпадают со шкалой mood 1–5) */
 export type AvatarMood = 'drained' | 'down' | 'neutral' | 'happy' | 'hyped'
@@ -11,6 +12,8 @@ interface AvatarProps {
   mood?: AvatarMood
   gender?: AvatarGender
   size?: number
+  /** Надетая косметика (рамка/одежда/питомец). Без неё — чистый аватар. */
+  cosmetics?: EquippedCosmetics
 }
 
 const HAIR = '#2a2240' // тёмные волосы
@@ -50,7 +53,12 @@ const ENERGY: Record<AvatarMood, number> = {
  * Персонаж игрока — чиби-человечек из SVG-слоёв (волосы, лицо, худи, кроссовки).
  * Интерфейс компонента не меняется при замене внутренностей на 3D (react-three-fiber).
  */
-export function Avatar({ mood = 'happy', gender = 'neutral', size = 190 }: AvatarProps) {
+export function Avatar({
+  mood = 'happy',
+  gender = 'neutral',
+  size = 190,
+  cosmetics,
+}: AvatarProps) {
   const reduce = useReducedMotion()
   const energy = ENERGY[mood]
   const happy = mood === 'happy' || mood === 'hyped'
@@ -86,6 +94,9 @@ export function Avatar({ mood = 'happy', gender = 'neutral', size = 190 }: Avata
           </linearGradient>
         </defs>
 
+        {/* косметика-рамка: позади героя, по краю viewBox */}
+        {cosmetics?.frame && <FrameLayer id={cosmetics.frame} reduce={!!reduce} />}
+
         {/* ноги */}
         <rect x="36" y="96" width="11" height="24" rx="5.5" fill="#3b2a6e" stroke={PALETTE.ink} strokeWidth="3" />
         <rect x="53" y="96" width="11" height="24" rx="5.5" fill="#3b2a6e" stroke={PALETTE.ink} strokeWidth="3" />
@@ -118,6 +129,9 @@ export function Avatar({ mood = 'happy', gender = 'neutral', size = 190 }: Avata
         {/* руки: на радости вскинуты вверх, в норме/грусти — опущены */}
         <ArmsAndHoodie raised={mood === 'hyped'} />
 
+        {/* косметика-одежда: скин худи поверх стандартного */}
+        {cosmetics?.outfit === 'outfit-hoodie' && <HoodieSkin />}
+
         {/* голова */}
         <circle cx="50" cy="38" r="26" fill="#ffd9b3" stroke={PALETTE.ink} strokeWidth="3.5" />
         {/* волосы поверх головы — причёска под пол */}
@@ -128,6 +142,9 @@ export function Avatar({ mood = 'happy', gender = 'neutral', size = 190 }: Avata
           strokeWidth="3"
           strokeLinejoin="round"
         />
+
+        {/* косметика-кепка: поверх волос, по линии лба (лицо не перекрывает) */}
+        {cosmetics?.outfit === 'outfit-cap' && <Cap />}
 
         {/* брови: у грустных — домиком, у заряженных — приподняты */}
         {sad && (
@@ -162,6 +179,9 @@ export function Avatar({ mood = 'happy', gender = 'neutral', size = 190 }: Avata
 
         {/* искорки восторга у «огонь» */}
         {mood === 'hyped' && !reduce && <Sparkles />}
+
+        {/* косметика-питомец: компаньон в нижнем углу */}
+        {cosmetics?.pet === 'pet-dragon' && <PetDragon reduce={!!reduce} />}
       </svg>
     </motion.div>
   )
@@ -227,6 +247,100 @@ function Eyes({ mood }: { mood: AvatarMood }) {
       <circle cx="41.5" cy={pupilY} r="2.8" fill={PALETTE.ink} />
       <circle cx="61.5" cy={pupilY} r="2.8" fill={PALETTE.ink} />
     </>
+  )
+}
+
+/* ── Косметика: SVG-слои, рисуемые по id надетого предмета ── */
+
+/** Цвет рамки по её id (из палитры — без произвольных hex) */
+const FRAME_HEX: Record<string, string> = {
+  'frame-neon': PALETTE.sky,
+  'frame-gold': PALETTE.sunburst,
+  'frame-aura': PALETTE.grape,
+}
+
+/** Рамка/аура вокруг героя — мягкое свечение по краю viewBox, позади фигуры */
+function FrameLayer({ id, reduce }: { id: string; reduce: boolean }) {
+  const hex = FRAME_HEX[id]
+  if (!hex) return null
+  return (
+    <motion.rect
+      aria-hidden
+      x="3"
+      y="3"
+      width="94"
+      height="126"
+      rx="16"
+      fill="none"
+      stroke={hex}
+      strokeWidth="3.5"
+      initial={false}
+      animate={reduce ? { opacity: 0.85 } : { opacity: [0.45, 1, 0.45] }}
+      transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
+      style={{ filter: `drop-shadow(0 0 4px ${hex})` }}
+    />
+  )
+}
+
+/** Скин худи: перекрашивает корпус худи в неоновый поверх стандартного */
+function HoodieSkin() {
+  return (
+    <path
+      d="M 36 64 L 64 64 Q 71 64 72 71 L 74 93 Q 74 100 67 100 L 33 100 Q 26 100 26 93 L 28 71 Q 29 64 36 64 Z"
+      fill={PALETTE.volt}
+      stroke={PALETTE.ink}
+      strokeWidth="3.5"
+      opacity={0.92}
+    />
+  )
+}
+
+/** Кепка: садится на линию лба поверх волос, лицо не перекрывает */
+function Cap() {
+  return (
+    <>
+      {/* козырёк */}
+      <path
+        d="M 30 26 Q 22 27 18 31 Q 26 31 34 29 Z"
+        fill={PALETTE.blaze}
+        stroke={PALETTE.ink}
+        strokeWidth="2.5"
+        strokeLinejoin="round"
+      />
+      {/* купол */}
+      <path
+        d="M 30 27 Q 32 12 50 11 Q 68 12 70 27 Q 50 22 30 27 Z"
+        fill={PALETTE.blaze}
+        stroke={PALETTE.ink}
+        strokeWidth="3"
+        strokeLinejoin="round"
+      />
+      {/* пуговка */}
+      <circle cx="50" cy="12" r="2" fill={PALETTE.sunburst} stroke={PALETTE.ink} strokeWidth="1.5" />
+    </>
+  )
+}
+
+/** Дракончик-компаньон в нижнем правом углу, лёгкое парение */
+function PetDragon({ reduce }: { reduce: boolean }) {
+  return (
+    <motion.g
+      aria-hidden
+      initial={false}
+      animate={reduce ? { y: 0 } : { y: [0, -2.5, 0] }}
+      transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
+    >
+      {/* крыло */}
+      <path d="M 84 104 Q 95 100 96 108 Q 90 108 86 110 Z" fill={PALETTE.sky} stroke={PALETTE.ink} strokeWidth="2" strokeLinejoin="round" />
+      {/* тело */}
+      <ellipse cx="83" cy="112" rx="8" ry="7" fill={PALETTE.volt} stroke={PALETTE.ink} strokeWidth="2.5" />
+      {/* голова */}
+      <circle cx="79" cy="106" r="5" fill={PALETTE.volt} stroke={PALETTE.ink} strokeWidth="2.5" />
+      {/* глаз */}
+      <circle cx="77.5" cy="105" r="1.3" fill={PALETTE.ink} />
+      {/* рожки */}
+      <path d="M 78 102 L 77 99 M 81 102 L 82 99" stroke={PALETTE.ink} strokeWidth="1.5" strokeLinecap="round" />
+    </motion.g>
   )
 }
 

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { RARITIES, REWARD_KINDS, rewardsWithState } from '../lib/rewards'
+import { isCosmetic } from '../lib/cosmetics'
 import { totalXpForLevel } from '../lib/stats'
+import { useQuests } from '../store/quests'
 
 interface RewardTrackProps {
   level: number
@@ -20,6 +22,8 @@ function levelsWord(n: number): string {
 /** Горизонтальная лента наград за уровни — мини battle pass */
 export function RewardTrack({ level, totalXp }: RewardTrackProps) {
   const { rewards, nextIndex } = rewardsWithState(level)
+  const equipped = useQuests((s) => s.equipped)
+  const setEquipped = useQuests((s) => s.setEquipped)
   const reduceMotion = useReducedMotion()
   const trackRef = useRef<HTMLDivElement>(null)
   const focusRef = useRef<HTMLDivElement>(null)
@@ -65,6 +69,9 @@ export function RewardTrack({ level, totalXp }: RewardTrackProps) {
           const rarity = RARITIES[r.rarity]
           const isNext = i === nextIndex
           const open = openLevel === r.level
+          /* косметику можно надеть, когда она открыта */
+          const wearable = r.unlocked && isCosmetic(r)
+          const worn = wearable && equipped[r.slot] === r.id
           return (
             <div
               key={r.level}
@@ -97,13 +104,17 @@ export function RewardTrack({ level, totalXp }: RewardTrackProps) {
                 }`}
                 style={r.unlocked ? { borderColor: rarity.hex } : undefined}
               >
-                {/* статус: получено или нужный уровень */}
+                {/* статус: надето / получено / нужный уровень */}
                 <span
                   className={`sticker-sm px-2 py-0.5 font-display text-[0.6rem] font-extrabold ${
-                    r.unlocked ? 'bg-volt text-ink' : 'bg-ink/60 text-mist'
+                    worn
+                      ? 'bg-sunburst text-ink'
+                      : r.unlocked
+                        ? 'bg-volt text-ink'
+                        : 'bg-ink/60 text-mist'
                   }`}
                 >
-                  {r.unlocked ? '✓ Открыто' : `Ур. ${r.level}`}
+                  {worn ? '★ Надето' : r.unlocked ? '✓ Открыто' : `Ур. ${r.level}`}
                 </span>
 
                 <span className="text-3xl" aria-hidden>
@@ -145,11 +156,24 @@ export function RewardTrack({ level, totalXp }: RewardTrackProps) {
                       {REWARD_KINDS[r.kind]} · {rarity.label}
                     </p>
                     <p className="mt-1 text-xs font-semibold text-frost">{r.description}</p>
-                    <p className="mt-2 text-[0.7rem] font-bold text-mist">
-                      {r.unlocked
-                        ? '✓ Уже у тебя'
-                        : `🔒 Открой уровень ${r.level}, чтобы получить`}
-                    </p>
+                    {wearable ? (
+                      <motion.button
+                        type="button"
+                        onClick={() => setEquipped(r.slot, worn ? null : r.id)}
+                        whileTap={{ y: 3, boxShadow: '0 1px 0 var(--color-ink)' }}
+                        className={`sticker-sm mt-2 w-full cursor-pointer px-2 py-1 font-display text-[0.7rem] font-extrabold uppercase ${
+                          worn ? 'bg-panel text-frost' : 'bg-volt text-ink'
+                        }`}
+                      >
+                        {worn ? 'Снять' : 'Надеть'}
+                      </motion.button>
+                    ) : (
+                      <p className="mt-2 text-[0.7rem] font-bold text-mist">
+                        {r.unlocked
+                          ? '✓ Уже у тебя'
+                          : `🔒 Открой уровень ${r.level}, чтобы получить`}
+                      </p>
+                    )}
                   </motion.div>
                 )}
               </AnimatePresence>

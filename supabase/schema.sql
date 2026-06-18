@@ -10,8 +10,15 @@ create table public.profiles (
   total_xp integer not null default 0,
   gold integer not null default 0,
   stat_xp jsonb not null default '{"str":0,"int":0,"mnd":0,"cha":0,"gld":0}',
+  -- Надетая косметика: id награды по слотам. Это настройка игрока (как gender),
+  -- НЕ агрегат — клиент пишет напрямую. Что разблокировано, считается по уровню.
+  equipped jsonb not null default '{"frame":null,"background":null,"outfit":null,"pet":null}',
   created_at timestamptz not null default now()
 );
+
+-- Для уже созданной БД (колонки ещё нет): применить отдельно.
+-- alter table public.profiles add column if not exists equipped jsonb not null
+--   default '{"frame":null,"background":null,"outfit":null,"pet":null}';
 
 create table public.quests (
   id uuid primary key default gen_random_uuid(),
