@@ -71,6 +71,35 @@ describe('currentStreak', () => {
     freezeToday()
     expect(currentStreak(new Set(['2026-06-16']))).toBe(1)
   })
+
+  it('день отдыха (низкое настроение) мостит пропуск — стрик не рвётся', () => {
+    freezeToday()
+    // сегодня и позавчера активны, вчера пропуск, но вчера — день отдыха
+    const days = new Set(['2026-06-16', '2026-06-14'])
+    const rest = new Set(['2026-06-15'])
+    expect(currentStreak(days, rest)).toBe(2) // 16 + 14, отдых не добавляет
+  })
+
+  it('день отдыха не добавляет к стрику, только мост', () => {
+    freezeToday()
+    const days = new Set(['2026-06-16', '2026-06-15'])
+    const rest = new Set(['2026-06-16']) // сегодня и активен, и помечен отдыхом
+    // активность приоритетна: считается как активный день, не теряется
+    expect(currentStreak(days, rest)).toBe(2)
+  })
+
+  it('пропуск без дня отдыха по-прежнему рвёт стрик', () => {
+    freezeToday()
+    const days = new Set(['2026-06-16', '2026-06-14'])
+    const rest = new Set(['2026-06-13']) // отдых не на дне пропуска (15-е)
+    expect(currentStreak(days, rest)).toBe(1)
+  })
+
+  it('только дни отдыха без активности — стрик 0', () => {
+    freezeToday()
+    const rest = new Set(['2026-06-16', '2026-06-15'])
+    expect(currentStreak(new Set(), rest)).toBe(0)
+  })
 })
 
 describe('DIFFICULTIES', () => {

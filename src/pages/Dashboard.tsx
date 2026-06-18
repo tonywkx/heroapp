@@ -12,10 +12,13 @@ import { MoodCheckin } from '../components/MoodCheckin'
 import { RewardTrack } from '../components/RewardTrack'
 import { LevelUpOverlay } from '../components/LevelUpOverlay'
 import { XpToast } from '../components/XpToast'
+import { LobbyBackground } from '../components/LobbyBackground'
 import type { StatId } from '../lib/stats'
 import { STAT_LIST, levelFromXp, titleForLevel } from '../lib/stats'
 import { balanceHint } from '../lib/balance'
 import { avatarMoodFromCheckin } from '../lib/mood'
+import { CARE_COPY, RECOVERY_PRESET, isCareMode } from '../lib/care'
+import type { DifficultyId, QuestType } from '../lib/quests'
 import { useQuests } from '../store/quests'
 import { useMood } from '../store/mood'
 import { useAuth } from '../store/auth'
@@ -38,6 +41,7 @@ export function Dashboard() {
   const name = useQuests((s) => s.name)
   const gender = useQuests((s) => s.gender)
   const streak = useQuests((s) => s.streak)
+  const equipped = useQuests((s) => s.equipped)
   const loading = useQuests((s) => s.loading)
   const error = useQuests((s) => s.error)
   const load = useQuests((s) => s.load)
@@ -46,9 +50,15 @@ export function Dashboard() {
   const removeQuest = useQuests((s) => s.removeQuest)
   const signOut = useAuth((s) => s.signOut)
   const todayMood = useMood((s) => s.todayMood)
+  const moodHistory = useMood((s) => s.history)
   const [sheetOpen, setSheetOpen] = useState(false)
-  /** стат, с которым открыть форму (подставляется из подсказки баланса) */
-  const [presetStat, setPresetStat] = useState<StatId | undefined>(undefined)
+  /** пресеты формы создания (из подсказки баланса или режима заботы) */
+  const [preset, setPreset] = useState<{
+    stat?: StatId
+    difficulty?: DifficultyId
+    type?: QuestType
+    placeholder?: string
+  }>({})
   const { level, intoLevel, needed } = levelFromXp(totalXp)
 
   useEffect(() => {
@@ -65,11 +75,19 @@ export function Dashboard() {
     return STAT_LIST.map((s) => statXp[s.id] / radarMax)
   }, [statXp])
 
-  /* анти-выгорание: подсказка при перекосе билда */
-  const hint = useMemo(() => balanceHint(statXp), [statXp])
+  /* режим заботы: 2+ дня подряд низкое настроение — самочувствие важнее баланса */
+  const careMode = useMemo(() => isCareMode(moodHistory), [moodHistory])
+  /* анти-выгорание: подсказка при перекосе билда; в режиме заботы её прячем */
+  const hint = useMemo(() => (careMode ? null : balanceHint(statXp)), [careMode, statXp])
 
   function openSheet(stat?: StatId) {
-    setPresetStat(stat)
+    setPreset({ stat })
+    setSheetOpen(true)
+  }
+
+  /* лёгкий восстановительный квест из режима заботы */
+  function openRecoverySheet() {
+    setPreset({ ...RECOVERY_PRESET })
     setSheetOpen(true)
   }
 
@@ -104,6 +122,9 @@ export function Dashboard() {
 
   return (
     <div className="mx-auto flex max-w-md flex-col gap-5 px-4 py-6">
+      {/* Косметический фон лобби — только если надет */}
+      <LobbyBackground id={equipped.background} />
+
       {/* Шапка: уровень + XP + золото */}
       <header className="flex items-center gap-4">
         <LevelBadge level={level} />
@@ -130,7 +151,11 @@ export function Dashboard() {
         >
           Выйти
         </button>
-        <Avatar mood={avatarMoodFromCheckin(todayMood)} gender={gender} />
+        <Avatar
+          mood={avatarMoodFromCheckin(todayMood)}
+          gender={gender}
+          cosmetics={equipped}
+        />
         <p className="mt-2 font-display text-sm font-extrabold uppercase text-frost">
           {name} · {titleForLevel(level)}
         </p>
@@ -154,6 +179,22 @@ export function Dashboard() {
         </h2>
         <StatRadar values={radarValues} />
       </Card>
+
+      {/* Режим заботы: при затяжном спаде настроения — мягкий «день без боссов» */}
+      {careMode && (
+        <Card className="flex items-center gap-3 bg-blaze/15">
+          <span className="text-2xl">💜</span>
+          <div className="flex-1">
+            <p className="font-display text-xs font-extrabold uppercase text-blaze">
+              {CARE_COPY.title}
+            </p>
+            <p className="mt-0.5 text-sm font-bold text-frost">{CARE_COPY.message}</p>
+          </div>
+          <Button variant="ghost" onClick={openRecoverySheet}>
+            {CARE_COPY.cta}
+          </Button>
+        </Card>
+      )}
 
       {/* Анти-выгорание: мягкая подсказка при перекосе билда */}
       {hint && (
@@ -236,7 +277,10 @@ export function Dashboard() {
 
       <AddQuestSheet
         open={sheetOpen}
-        initialStat={presetStat}
+        initialStat={preset.stat}
+        initialDifficulty={preset.difficulty}
+        initialType={preset.type}
+        initialPlaceholder={preset.placeholder}
         onClose={() => setSheetOpen(false)}
       />
       <LevelUpOverlay />
