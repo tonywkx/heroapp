@@ -1,0 +1,33 @@
+name: CI
+
+# Проверки на каждый PR в main (и на прямой push в main как страховка).
+# Деплой живёт отдельно в deploy.yml и срабатывает только после мержа.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Tests
+        run: npm test
+
+      # tsc -b + сборка: ловит ошибки типов и битую сборку до мержа.
+      # Ключи не нужны — проверяем компиляцию, не рантайм.
+      - name: Build
+        run: npm run build
