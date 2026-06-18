@@ -12,6 +12,7 @@ import { MoodCheckin } from '../components/MoodCheckin'
 import { RewardTrack } from '../components/RewardTrack'
 import { LevelUpOverlay } from '../components/LevelUpOverlay'
 import { XpToast } from '../components/XpToast'
+import { LobbyBackground } from '../components/LobbyBackground'
 import type { StatId } from '../lib/stats'
 import { STAT_LIST, levelFromXp, titleForLevel } from '../lib/stats'
 import { balanceHint } from '../lib/balance'
@@ -38,6 +39,7 @@ export function Dashboard() {
   const name = useQuests((s) => s.name)
   const gender = useQuests((s) => s.gender)
   const streak = useQuests((s) => s.streak)
+  const equipped = useQuests((s) => s.equipped)
   const loading = useQuests((s) => s.loading)
   const error = useQuests((s) => s.error)
   const load = useQuests((s) => s.load)
@@ -104,6 +106,9 @@ export function Dashboard() {
 
   return (
     <div className="mx-auto flex max-w-md flex-col gap-5 px-4 py-6">
+      {/* Косметический фон лобби — только если надет */}
+      <LobbyBackground id={equipped.background} />
+
       {/* Шапка: уровень + XP + золото */}
       <header className="flex items-center gap-4">
         <LevelBadge level={level} />
@@ -130,7 +135,11 @@ export function Dashboard() {
         >
           Выйти
         </button>
-        <Avatar mood={avatarMoodFromCheckin(todayMood)} gender={gender} />
+        <Avatar
+          mood={avatarMoodFromCheckin(todayMood)}
+          gender={gender}
+          cosmetics={equipped}
+        />
         <p className="mt-2 font-display text-sm font-extrabold uppercase text-frost">
           {name} · {titleForLevel(level)}
         </p>
