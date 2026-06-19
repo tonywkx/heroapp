@@ -141,6 +141,21 @@ export function RewardTrack({ level, totalXp }: RewardTrackProps) {
                 </span>
               </button>
 
+              {/* надеть/снять прямо на карточке — для открытой косметики, без тапа по подсказке */}
+              {wearable && (
+                <motion.button
+                  type="button"
+                  onClick={() => setEquipped(r.slot, worn ? null : r.id)}
+                  whileTap={{ y: 2, boxShadow: '0 1px 0 var(--color-ink)' }}
+                  aria-label={worn ? `Снять: ${r.title}` : `Надеть: ${r.title}`}
+                  className={`sticker-sm mt-2 w-full cursor-pointer px-2 py-1 font-display text-[0.65rem] font-extrabold uppercase ${
+                    worn ? 'bg-panel text-frost' : 'bg-volt text-ink'
+                  }`}
+                >
+                  {worn ? 'Снять' : 'Надеть'}
+                </motion.button>
+              )}
+
               {/* подсказка: что это и как получить */}
               <AnimatePresence>
                 {open && (
@@ -156,18 +171,8 @@ export function RewardTrack({ level, totalXp }: RewardTrackProps) {
                       {REWARD_KINDS[r.kind]} · {rarity.label}
                     </p>
                     <p className="mt-1 text-xs font-semibold text-frost">{r.description}</p>
-                    {wearable ? (
-                      <motion.button
-                        type="button"
-                        onClick={() => setEquipped(r.slot, worn ? null : r.id)}
-                        whileTap={{ y: 3, boxShadow: '0 1px 0 var(--color-ink)' }}
-                        className={`sticker-sm mt-2 w-full cursor-pointer px-2 py-1 font-display text-[0.7rem] font-extrabold uppercase ${
-                          worn ? 'bg-panel text-frost' : 'bg-volt text-ink'
-                        }`}
-                      >
-                        {worn ? 'Снять' : 'Надеть'}
-                      </motion.button>
-                    ) : (
+                    {/* надеть/снять — кнопка на самой карточке; здесь только статус */}
+                    {!wearable && (
                       <p className="mt-2 text-[0.7rem] font-bold text-mist">
                         {r.unlocked
                           ? '✓ Уже у тебя'
