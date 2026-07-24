@@ -200,7 +200,7 @@ export const useQuests = create<QuestState>((set, get) => ({
       await get().load()
       return
     }
-    /* пересчитанный профиль: списывает XP/золото за удалённый квест */
+    /* профиль после удаления: накопленный XP/золото сохраняются (лог не трётся) */
     applyProfile(set, data as ProfileAggregate)
   },
 
