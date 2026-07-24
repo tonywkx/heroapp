@@ -35,10 +35,12 @@ create table public.quests (
 
 -- Лог выполнений: источник истины для XP/золота, графиков, стриков и истории.
 -- Уникальность (quest_id, day) не даёт начислить за один квест дважды в день.
+-- quest_id → set null при удалении квеста: сам лог остаётся, поэтому уже
+-- накопленный XP/золото НЕ пропадают вместе с удалённым квестом.
 create table public.quest_completions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users (id) on delete cascade,
-  quest_id uuid references public.quests (id) on delete cascade,
+  quest_id uuid references public.quests (id) on delete set null,
   stat text not null,
   xp integer not null,
   day date not null default current_date,
@@ -161,8 +163,9 @@ begin
 end;
 $$;
 
--- Удалить квест: completions уходят каскадом, профиль пересчитывается —
--- начисленный за этот квест XP/золото корректно списывается.
+-- Удалить квест: сам квест уходит, но записи в quest_completions остаются
+-- (quest_id → null), поэтому уже накопленный XP/золото сохраняются.
+-- recalc_profile пересчитывает из полного лога — агрегаты не меняются.
 create or replace function public.delete_quest(q_id uuid)
 returns public.profiles
 language plpgsql
