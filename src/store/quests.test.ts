@@ -119,13 +119,15 @@ describe('addQuest', () => {
 describe('removeQuest', () => {
   it('оптимистично убирает квест и применяет пересчёт профиля', async () => {
     useQuests.setState({ totalXp: 40, gold: 4, statXp: { str: 40, int: 0, mnd: 0, cha: 0, gld: 0 } })
-    rpc.mockResolvedValue({ data: { total_xp: 0, gold: 0, stat_xp: {} }, error: null })
+    // Удаление квеста НЕ стирает накопленный XP: лог выполнений остаётся,
+    // сервер возвращает прежние агрегаты (см. delete_quest / on delete set null).
+    rpc.mockResolvedValue({ data: { total_xp: 40, gold: 4, stat_xp: { str: 40, int: 0, mnd: 0, cha: 0, gld: 0 } }, error: null })
 
     await useQuests.getState().removeQuest('q1')
 
     expect(rpc).toHaveBeenCalledWith('delete_quest', { q_id: 'q1' })
     expect(useQuests.getState().quests).toHaveLength(0)
-    expect(useQuests.getState().totalXp).toBe(0)
+    expect(useQuests.getState().totalXp).toBe(40)
   })
 
   it('при ошибке восстанавливает список', async () => {
