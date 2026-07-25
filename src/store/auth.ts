@@ -20,6 +20,8 @@ interface AuthState {
     email: string,
     password: string,
   ) => Promise<AuthResult>
+  /** Вход через Google. Уводит на страницу провайдера, сессия появится после возврата. */
+  signInWithGoogle: () => Promise<AuthResult>
   signOut: () => Promise<void>
 }
 
@@ -62,12 +64,23 @@ export const useAuth = create<AuthState>((set) => ({
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
-      options: { data: { name, gender } },
+      /* onboarded:true — пол/имя собраны формой; триггер проставит флаг, онбординг не нужен */
+      options: { data: { name, gender, onboarded: true } },
     })
     if (error) return { kind: 'error', message: error.message }
     /* включено подтверждение почты — сессии ещё нет */
     if (!data.session) return { kind: 'confirm' }
     return { kind: 'ok' }
+  },
+
+  signInWithGoogle: async () => {
+    /* redirectTo = текущий origin: сам разрулит localhost и прод; роутера нет,
+       supabase-js подхватит токен из URL при возврате (detectSessionInUrl) */
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: window.location.origin },
+    })
+    return error ? { kind: 'error', message: error.message } : { kind: 'ok' }
   },
 
   signOut: async () => {

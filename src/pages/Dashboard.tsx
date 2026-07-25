@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
@@ -45,7 +45,6 @@ export function Dashboard() {
   const loading = useQuests((s) => s.loading)
   const error = useQuests((s) => s.error)
   const load = useQuests((s) => s.load)
-  const clear = useQuests((s) => s.clear)
   const toggleQuest = useQuests((s) => s.toggleQuest)
   const removeQuest = useQuests((s) => s.removeQuest)
   const signOut = useAuth((s) => s.signOut)
@@ -61,13 +60,7 @@ export function Dashboard() {
   }>({})
   const { level, intoLevel, needed } = levelFromXp(totalXp)
 
-  useEffect(() => {
-    load()
-    return () => {
-      clear()
-      useMood.getState().clear()
-    }
-  }, [load, clear])
+  /* загрузка/очистка профиля — в App (SignedIn), до выбора экрана онбординг/дашборд */
 
   /* радар: доля каждого стата от самого прокачанного (минимум шкалы — 100 XP) */
   const radarValues = useMemo(() => {
