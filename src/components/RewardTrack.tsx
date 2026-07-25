@@ -2,21 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { RARITIES, REWARD_KINDS, rewardsWithState } from '../lib/rewards'
 import { isCosmetic } from '../lib/cosmetics'
+import { plural } from '../lib/plural'
 import { totalXpForLevel } from '../lib/stats'
 import { useQuests } from '../store/quests'
 
 interface RewardTrackProps {
   level: number
   totalXp: number
-}
-
-/** «уровень / уровня / уровней» */
-function levelsWord(n: number): string {
-  const mod10 = n % 10
-  const mod100 = n % 100
-  if (mod10 === 1 && mod100 !== 11) return 'уровень'
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'уровня'
-  return 'уровней'
 }
 
 /** Горизонтальная лента наград за уровни — мини battle pass */
@@ -54,7 +46,7 @@ export function RewardTrack({ level, totalXp }: RewardTrackProps) {
         </h2>
         <p className="font-display text-[0.65rem] font-semibold text-mist">
           {nextIndex >= 0
-            ? `${toNext} ${levelsWord(toNext)} · ещё ${xpToNext} XP`
+            ? `${toNext} ${plural(toNext, ['уровень', 'уровня', 'уровней'])} · ещё ${xpToNext} XP`
             : 'Все награды собраны!'}
         </p>
       </div>

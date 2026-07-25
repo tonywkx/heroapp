@@ -1,4 +1,4 @@
-import type { MoodEntry } from '../store/mood'
+import type { MoodEntry } from './mood'
 import type { DifficultyId, QuestType } from './quests'
 import type { StatId } from './stats'
 

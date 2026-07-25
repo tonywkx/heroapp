@@ -1,5 +1,18 @@
 import type { AvatarMood } from '../components/Avatar'
 
+/**
+ * Чек-ин настроения за день. Живёт в lib (а не в сторе): на него опирается
+ * чистая логика (care.ts), а слой store стоит выше и импортирует отсюда.
+ */
+export interface MoodEntry {
+  /** День в формате YYYY-MM-DD */
+  day: string
+  mood: number
+}
+
+/** Сколько дней истории настроения грузим и показываем на мини-графике */
+export const MOOD_HISTORY_DAYS = 7
+
 export interface MoodDef {
   /** Значение чек-ина 1–5 */
   value: number
@@ -45,19 +58,5 @@ export function supportPhrase(mood: number): string {
   return PHRASES[mood] ?? PHRASES[3]
 }
 
-/** Локальная дата в формате YYYY-MM-DD — ключ дня для mood_checkins */
-export function dayKey(date: Date): string {
-  const y = date.getFullYear()
-  const m = String(date.getMonth() + 1).padStart(2, '0')
-  const d = String(date.getDate()).padStart(2, '0')
-  return `${y}-${m}-${d}`
-}
-
-/** Последние n дней (включая сегодня), от старых к новым */
-export function lastDays(n: number): Date[] {
-  return Array.from({ length: n }, (_, i) => {
-    const d = new Date()
-    d.setDate(d.getDate() - (n - 1 - i))
-    return d
-  })
-}
+/* Ключи дней — общий хелпер lib/day.ts (один формат на всё приложение) */
+export { dayKey, lastDays } from './day'
