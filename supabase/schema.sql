@@ -18,11 +18,8 @@ create table public.profiles (
   created_at timestamptz not null default now()
 );
 
--- Для уже созданной БД (колонки ещё нет): применить отдельно.
--- alter table public.profiles add column if not exists equipped jsonb not null
---   default '{"frame":null,"background":null,"outfit":null,"pet":null}';
--- alter table public.profiles add column if not exists onboarded boolean not null
---   default false;  -- см. supabase/migrations/0002_add_onboarded.sql
+-- Этот файл — итоговое состояние схемы (для создания базы с нуля). Для уже
+-- работающей базы применять НЕ его, а пошаговые миграции из supabase/migrations/.
 
 create table public.quests (
   id uuid primary key default gen_random_uuid(),
@@ -61,6 +58,15 @@ create table public.mood_checkins (
   day date not null default current_date,
   unique (user_id, day)
 );
+
+-- Индексы под запросы приложения (см. migrations/0004_add_indexes.sql):
+-- список квестов, окно дней для стрика, история настроения.
+create index if not exists quests_user_created_idx
+  on public.quests (user_id, created_at desc);
+create index if not exists quest_completions_user_day_idx
+  on public.quest_completions (user_id, day);
+create index if not exists mood_checkins_user_day_idx
+  on public.mood_checkins (user_id, day);
 
 -- RLS: каждый видит и меняет только своё
 alter table public.profiles enable row level security;
