@@ -133,19 +133,36 @@ describe('currentStreak', () => {
     expect(currentStreak(days, rest)).toBe(3) // 16 + 14 + 12
   })
 
-  it('не уходит назад дальше горизонта окна', () => {
-    freezeToday()
-    // непрерывная активность длиннее окна — стрик упирается в горизонт, а не считает вечно
-    const days = new Set(
-      Array.from({ length: STREAK_WINDOW_DAYS + 30 }, (_, i) => {
+  /** Множество из n подряд идущих дней, начиная за `from` дней до 16 июня 2026 */
+  function daysBack(n: number, from = 0): Set<string> {
+    return new Set(
+      Array.from({ length: n }, (_, i) => {
         const d = new Date(2026, 5, 16)
-        d.setDate(d.getDate() - i)
+        d.setDate(d.getDate() - (i + from))
         const m = String(d.getMonth() + 1).padStart(2, '0')
         const day = String(d.getDate()).padStart(2, '0')
         return `${d.getFullYear()}-${m}-${day}`
       }),
     )
-    expect(currentStreak(days)).toBe(STREAK_WINDOW_DAYS + 1)
+  }
+
+  it('не уходит назад дальше горизонта окна', () => {
+    freezeToday()
+    // непрерывная активность длиннее окна — стрик упирается в горизонт, а не считает вечно
+    expect(currentStreak(daysBack(STREAK_WINDOW_DAYS + 30))).toBe(STREAK_WINDOW_DAYS)
+  })
+
+  it('горизонт не зависит от того, активен ли сегодня', () => {
+    freezeToday()
+    // тот же горизонт при старте со вчера: иначе максимум «плавал» бы на день
+    // и цикл заглядывал бы за границу окна, которое реально загружено
+    const fromYesterday = daysBack(STREAK_WINDOW_DAYS + 30, 1)
+    expect(currentStreak(fromYesterday)).toBe(STREAK_WINDOW_DAYS)
+  })
+
+  it('горизонт настраивается параметром', () => {
+    freezeToday()
+    expect(currentStreak(daysBack(50), new Set(), 10)).toBe(10)
   })
 })
 

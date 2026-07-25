@@ -17,7 +17,8 @@ interface MoodState {
   error: boolean
   load: () => Promise<void>
   clear: () => void
-  checkIn: (mood: number) => Promise<void>
+  /** Отметить настроение за сегодня. false — запись не удалась, стейт откачен. */
+  checkIn: (mood: number) => Promise<boolean>
 }
 
 export const useMood = create<MoodState>((set, get) => ({
@@ -53,6 +54,7 @@ export const useMood = create<MoodState>((set, get) => ({
   checkIn: async (mood) => {
     const day = dayKey()
     const prev = get().history
+    const prevToday = get().todayMood
     /* оптимистично — мгновенный отклик UI, при ошибке возвращаем прежнюю правду */
     set((s) => ({
       todayMood: mood,
@@ -62,12 +64,15 @@ export const useMood = create<MoodState>((set, get) => ({
       .from('mood_checkins')
       .upsert({ user_id: currentUserId(), mood, day }, { onConflict: 'user_id,day' })
     if (error) {
-      set({ history: prev, todayMood: prev.find((h) => h.day === day)?.mood ?? null })
-      await get().load()
-      return
+      /* откатываемся к тому, что было, и на этом всё: перезагружать историю
+         нечем — сеть только что отказала, а неудачный load() выставил бы
+         error:true и выключил режим заботы ровно тем, кому он нужен */
+      set({ history: prev, todayMood: prevToday })
+      return false
     }
     /* Стрик тоже поменялся (низкое настроение = «день отдыха», который его мостит),
        но пересчёт живёт в quests-сторе и вызывается из UI — mood-стор про него не
        знает намеренно, иначе сторы замкнулись бы друг на друга. */
+    return true
   },
 }))
