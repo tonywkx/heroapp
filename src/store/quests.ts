@@ -109,8 +109,14 @@ function applyProfile(set: (p: Partial<QuestState>) => void, p: ProfileAggregate
  *
  * Грузим только окно STREAK_WINDOW_DAYS: стрик непрерывен от сегодня, поэтому
  * вся история за всё время не нужна — иначе запрос рос бы линейно и навсегда.
+ * Берём day >= dayKeyAgo(WINDOW), т.е. на день больше самого окна: если сегодня
+ * ещё не отмечено, обход стартует со вчера и доходит до индекса WINDOW — запрос
+ * обязан покрывать ровно то, что цикл может просмотреть, иначе стрик занижается.
+ *
+ * Возвращает null, если лог не прочитался: «не знаем» ≠ «стрик 0». Ноль в этом
+ * месте затирал бы честный стрик при первом же сбое сети.
  */
-async function fetchStreak(): Promise<number> {
+async function fetchStreak(): Promise<number | null> {
   const since = dayKeyAgo(STREAK_WINDOW_DAYS)
   const [completions, moods] = await Promise.all([
     supabase.from('quest_completions').select('day').gte('day', since),
@@ -120,7 +126,7 @@ async function fetchStreak(): Promise<number> {
       .gte('day', since)
       .lte('mood', LOW_MOOD),
   ])
-  if (completions.error || !completions.data) return 0
+  if (completions.error || !completions.data) return null
   const activeDays = new Set(completions.data.map((r) => r.day as string))
   const rest = new Set((moods.data ?? []).map((r) => r.day as string))
   return currentStreak(activeDays, rest)
@@ -168,7 +174,8 @@ export const useQuests = create<QuestState>((set, get) => ({
       /* снимаем то, что больше не открыто по уровню (защита от рассинхрона) */
       equipped: sanitizeEquipped(profileRes.data.equipped, levelFromXp(totalXp).level),
       quests: (questsRes.data as QuestRow[]).map(mapRow),
-      streak,
+      /* при полной загрузке показывать нечего — null трактуем как 0 */
+      streak: streak ?? 0,
     })
   },
 
@@ -237,7 +244,10 @@ export const useQuests = create<QuestState>((set, get) => ({
   },
 
   refreshStreak: async () => {
-    set({ streak: await fetchStreak() })
+    const streak = await fetchStreak()
+    /* лог не прочитался — оставляем прежнее значение: обнулить честный стрик
+       из-за одного офлайн-тапа хуже, чем показать чуть устаревшее число */
+    if (streak !== null) set({ streak })
   },
 
   refreshToday: () => {
@@ -265,30 +275,29 @@ export const useQuests = create<QuestState>((set, get) => ({
   },
 
   restoreQuest: async (quest) => {
-    /* Отмена удаления: создаём квест заново с ТЕМ ЖЕ id — так осиротевшие записи
-       в quest_completions (quest_id стал null) не воскресают как дубли, а сам
-       квест возвращается на место со своим прогрессом за сегодня. */
+    /* Отмена удаления: создаём НОВЫЙ квест (id и created_at генерирует Postgres,
+       как в addQuest). Старый id переиспользовать нельзя: delete_quest обнулил
+       quest_id в quest_completions навсегда (on delete set null), поэтому те
+       записи к квесту уже не относятся — уникальность (quest_id, day) их больше
+       не защищает, и повторное выполнение начислило бы XP за день второй раз.
+       Открепленный лог остаётся в базе, так что накопленный XP не теряется
+       (см. migrations/0003). completed_on переносим: если квест был закрыт
+       сегодня, он и вернётся закрытым. */
     const { data, error } = await supabase
       .from('quests')
       .insert({
-        id: quest.id,
         user_id: currentUserId(),
         title: quest.title,
         stat: quest.stat,
         xp: quest.xp,
         type: quest.type,
         completed_on: quest.completedOn,
-        created_at: quest.createdAt,
       })
       .select()
       .single()
     if (error || !data) return false
-    /* возвращаем на прежнее место по дате создания (список — по убыванию created_at) */
-    set((s) => ({
-      quests: [...s.quests, mapRow(data as QuestRow)].sort((a, b) =>
-        b.createdAt.localeCompare(a.createdAt),
-      ),
-    }))
+    /* новый created_at — квест встаёт в начало списка (список по убыванию даты) */
+    set((s) => ({ quests: [mapRow(data as QuestRow), ...s.quests] }))
     return true
   },
 

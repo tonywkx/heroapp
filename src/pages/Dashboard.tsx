@@ -60,6 +60,10 @@ export function Dashboard() {
   /** только что удалённый квест — держим для «Вернуть» */
   const [undoQuest, setUndoQuest] = useState<Quest | null>(null)
   const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  /** промис текущего удаления — undo ждёт его, чтобы не гнаться с DELETE */
+  const removing = useRef<Promise<void> | null>(null)
+  const [undoBusy, setUndoBusy] = useState(false)
+  const [undoError, setUndoError] = useState(false)
   const { level, intoLevel, needed } = levelFromXp(totalXp)
 
   /* приложение могло провисеть в фоне через полночь — на возврате обновляем
@@ -76,18 +80,31 @@ export function Dashboard() {
   useEffect(() => () => clearTimeout(undoTimer.current ?? undefined), [])
 
   function handleRemove(quest: Quest) {
-    removeQuest(quest.id)
+    /* держим сам промис удаления: «Вернуть» обязано дождаться завершения DELETE,
+       иначе восстановление гонится с ним и квест теряется совсем */
+    removing.current = removeQuest(quest.id)
     setUndoQuest(quest)
+    setUndoError(false)
     clearTimeout(undoTimer.current ?? undefined)
     undoTimer.current = setTimeout(() => setUndoQuest(null), UNDO_MS)
   }
 
   async function handleUndo() {
     const quest = undoQuest
-    if (!quest) return
-    setUndoQuest(null)
+    if (!quest || undoBusy) return
+    setUndoBusy(true)
+    setUndoError(false)
     clearTimeout(undoTimer.current ?? undefined)
-    await restoreQuest(quest)
+    /* сначала дожидаемся удаления, потом создаём заново */
+    await removing.current
+    const ok = await restoreQuest(quest)
+    setUndoBusy(false)
+    if (!ok) {
+      /* не вышло — тост оставляем с сообщением, чтобы можно было повторить */
+      setUndoError(true)
+      return
+    }
+    setUndoQuest(null)
   }
 
   /* загрузка/очистка профиля — в App (SignedIn), до выбора экрана онбординг/дашборд */
@@ -327,14 +344,19 @@ export function Dashboard() {
               role="status"
               className="sticker-sm pointer-events-auto flex max-w-full items-center gap-3 bg-panel px-4 py-2"
             >
-              <span className="min-w-0 truncate text-sm font-bold text-frost">
-                Квест удалён
+              <span
+                className={`min-w-0 truncate text-sm font-bold ${
+                  undoError ? 'text-blaze' : 'text-frost'
+                }`}
+              >
+                {undoError ? 'Не вышло вернуть' : 'Квест удалён'}
               </span>
               <button
                 onClick={handleUndo}
-                className="shrink-0 cursor-pointer font-display text-xs font-extrabold uppercase text-volt transition-colors hover:text-frost"
+                disabled={undoBusy}
+                className="shrink-0 cursor-pointer font-display text-xs font-extrabold uppercase text-volt transition-colors hover:text-frost disabled:cursor-wait disabled:opacity-60"
               >
-                Вернуть
+                {undoBusy ? '…' : undoError ? 'Ещё раз' : 'Вернуть'}
               </button>
             </div>
           </motion.div>

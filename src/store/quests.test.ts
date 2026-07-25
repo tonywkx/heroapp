@@ -2,9 +2,13 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 
 /* Мокаем supabase-клиент и auth — стор тестируем без сети и без сессии.
    vi.hoisted: фабрика vi.mock поднимается над объявлениями, поэтому моки готовим тут */
-const { rpc, insertSingle, profileRow } = vi.hoisted(() => ({
+const { rpc, insertSingle, insertArg, selectResult, profileRow } = vi.hoisted(() => ({
   rpc: vi.fn(),
   insertSingle: vi.fn(),
+  /* фиксирует payload, ушедший в .insert() — тесты проверяют, что именно шлём */
+  insertArg: vi.fn(),
+  /* результат select-запросов (лог выполнений, чек-ины) — тесты подменяют */
+  selectResult: { current: { data: [] as unknown, error: null as unknown } },
   profileRow: {
     name: 'Герой',
     gender: 'neutral',
@@ -19,9 +23,10 @@ vi.mock('../lib/supabase', () => {
   /* Цепочка-заглушка: любой фильтр (.gte/.lte/.eq/.order) возвращает сам себя,
      а await отдаёт пустой результат. Так тест не ломается от нового звена
      в запросе — проверяем поведение стора, а не форму query-builder'а. */
-  function query(result: { data: unknown; error: unknown } = { data: [], error: null }) {
+  function query() {
     const chain: Record<string, unknown> = {
-      then: (resolve: (v: unknown) => unknown) => Promise.resolve(result).then(resolve),
+      then: (resolve: (v: unknown) => unknown) =>
+        Promise.resolve(selectResult.current).then(resolve),
       single: () => Promise.resolve({ data: profileRow, error: null }),
     }
     for (const method of ['select', 'order', 'gte', 'lte', 'eq']) {
@@ -35,7 +40,10 @@ vi.mock('../lib/supabase', () => {
       rpc,
       from: () => ({
         ...query(),
-        insert: () => ({ select: () => ({ single: insertSingle }) }),
+        insert: (payload: unknown) => {
+          insertArg(payload)
+          return { select: () => ({ single: insertSingle }) }
+        },
         update: () => ({ eq: () => Promise.resolve({ data: null, error: null }) }),
       }),
     },
@@ -60,6 +68,8 @@ const baseQuest = {
 beforeEach(() => {
   rpc.mockReset()
   insertSingle.mockReset()
+  insertArg.mockReset()
+  selectResult.current = { data: [], error: null }
   useQuests.setState({
     quests: [{ ...baseQuest }],
     totalXp: 0,
@@ -203,26 +213,66 @@ describe('toggleQuest: защита от гонки', () => {
 })
 
 describe('restoreQuest', () => {
-  it('возвращает удалённый квест с тем же id', async () => {
-    const removed = { ...baseQuest, id: 'q9', createdAt: '2026-06-15T00:00:00Z' }
-    useQuests.setState({ quests: [] })
-    insertSingle.mockResolvedValue({
+  /* Ответ сервера на восстановление: id и created_at генерирует Postgres */
+  function restoredRow(over: Record<string, unknown> = {}) {
+    return {
       data: {
-        id: 'q9',
+        id: 'fresh-id',
         title: 'Зарядка',
         stat: 'str',
         xp: 40,
         type: 'daily',
         completed_on: null,
-        created_at: '2026-06-15T00:00:00Z',
+        created_at: '2026-06-18T00:00:00Z',
+        ...over,
       },
       error: null,
-    })
+    }
+  }
+
+  it('возвращает квест с полями исходного, но под новым id', async () => {
+    const removed = { ...baseQuest, id: 'q9' }
+    useQuests.setState({ quests: [] })
+    insertSingle.mockResolvedValue(restoredRow())
 
     const ok = await useQuests.getState().restoreQuest(removed)
 
     expect(ok).toBe(true)
-    expect(useQuests.getState().quests.map((q) => q.id)).toEqual(['q9'])
+    const quests = useQuests.getState().quests
+    expect(quests).toHaveLength(1)
+    expect(quests[0].title).toBe('Зарядка')
+    /* новый id: старый уже откреплён от quest_completions (on delete set null),
+       переиспользование ломало бы uncomplete_quest и удваивало XP за день */
+    expect(quests[0].id).not.toBe('q9')
+  })
+
+  it('не отправляет на сервер id и created_at удалённого квеста', async () => {
+    useQuests.setState({ quests: [] })
+    insertSingle.mockResolvedValue(restoredRow())
+
+    await useQuests.getState().restoreQuest({ ...baseQuest, id: 'q9' })
+
+    const payload = insertArg.mock.calls[0][0] as Record<string, unknown>
+    expect(payload).not.toHaveProperty('id')
+    expect(payload).not.toHaveProperty('created_at')
+    /* а вот отметку «выполнен сегодня» переносим — квест вернётся закрытым */
+    expect(payload).toHaveProperty('completed_on')
+  })
+
+  it('переносит completed_on: закрытый сегодня квест возвращается закрытым', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 5, 16, 12, 0))
+    useQuests.setState({ quests: [] })
+    insertSingle.mockResolvedValue(restoredRow({ completed_on: '2026-06-16' }))
+
+    await useQuests.getState().restoreQuest({
+      ...baseQuest,
+      completedOn: '2026-06-16',
+      done: true,
+    })
+
+    expect(useQuests.getState().quests[0].done).toBe(true)
+    vi.useRealTimers()
   })
 
   it('при ошибке возвращает false и не трогает список', async () => {
@@ -235,29 +285,45 @@ describe('restoreQuest', () => {
     expect(useQuests.getState().quests).toHaveLength(0)
   })
 
-  it('вставляет на место по дате создания, а не в конец', async () => {
+  it('встаёт в начало списка — как свежесозданный квест', async () => {
     useQuests.setState({
-      quests: [
-        { ...baseQuest, id: 'new', createdAt: '2026-06-17T00:00:00Z' },
-        { ...baseQuest, id: 'old', createdAt: '2026-06-10T00:00:00Z' },
-      ],
+      quests: [{ ...baseQuest, id: 'existing', createdAt: '2026-06-17T00:00:00Z' }],
     })
-    insertSingle.mockResolvedValue({
-      data: {
-        id: 'mid',
-        title: 'Книга',
-        stat: 'int',
-        xp: 20,
-        type: 'once',
-        completed_on: null,
-        created_at: '2026-06-14T00:00:00Z',
-      },
+    insertSingle.mockResolvedValue(restoredRow())
+
+    await useQuests.getState().restoreQuest({ ...baseQuest, id: 'gone' })
+
+    expect(useQuests.getState().quests.map((q) => q.id)).toEqual([
+      'fresh-id',
+      'existing',
+    ])
+  })
+})
+
+describe('refreshStreak', () => {
+  it('при ошибке чтения лога сохраняет прежний стрик, а не обнуляет', async () => {
+    useQuests.setState({ streak: 7 })
+    /* сеть отвалилась: «не знаем» не должно превращаться в «стрик 0» */
+    selectResult.current = { data: null, error: { message: 'offline' } }
+
+    await useQuests.getState().refreshStreak()
+
+    expect(useQuests.getState().streak).toBe(7)
+  })
+
+  it('успешное чтение обновляет стрик', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 5, 16, 12, 0))
+    useQuests.setState({ streak: 0 })
+    selectResult.current = {
+      data: [{ day: '2026-06-16' }, { day: '2026-06-15' }],
       error: null,
-    })
+    }
 
-    await useQuests.getState().restoreQuest({ ...baseQuest, id: 'mid' })
+    await useQuests.getState().refreshStreak()
 
-    expect(useQuests.getState().quests.map((q) => q.id)).toEqual(['new', 'mid', 'old'])
+    expect(useQuests.getState().streak).toBe(2)
+    vi.useRealTimers()
   })
 })
 
