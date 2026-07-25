@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   EMPTY_EQUIPPED,
+  autoEquipNewlyUnlocked,
   cosmeticById,
   cosmeticRewards,
   equip,
@@ -67,6 +68,48 @@ describe('equip / unequip', () => {
     const next = unequip(both, 'frame')
     expect(next.frame).toBeNull()
     expect(next.outfit).toBe('outfit-cap')
+  })
+})
+
+describe('autoEquipNewlyUnlocked', () => {
+  it('надевает свежеоткрытую косметику в пустой слот при апе уровня', () => {
+    // кепка открывается на 3 — ап со 2 на 3 надевает её
+    const next = autoEquipNewlyUnlocked(EMPTY_EQUIPPED, 2, 3)
+    expect(next.outfit).toBe('outfit-cap')
+  })
+
+  it('не надевает то, что было открыто раньше прежнего уровня', () => {
+    // ап с 3 на 4: кепку (ур.3) не трогаем, надеваем рамку (ур.4)
+    const next = autoEquipNewlyUnlocked(EMPTY_EQUIPPED, 3, 4)
+    expect(next.outfit).toBeNull()
+    expect(next.frame).toBe('frame-neon')
+  })
+
+  it('не перетирает ручной выбор игрока в занятом слоте', () => {
+    // игрок носит худи (outfit); ап до 30 открывает кепку в тот же слот — оставляем худи
+    const worn = { ...EMPTY_EQUIPPED, outfit: 'outfit-hoodie' }
+    const next = autoEquipNewlyUnlocked(worn, 7, 30)
+    expect(next.outfit).toBe('outfit-hoodie')
+  })
+
+  it('при нескольких наградах на слот берёт самую старшую открытую', () => {
+    // ап с 1 до 30 открывает все рамки (frame-neon 4, frame-gold 16, frame-aura 25)
+    const next = autoEquipNewlyUnlocked(EMPTY_EQUIPPED, 1, 30)
+    expect(next.frame).toBe('frame-aura')
+  })
+
+  it('одним апом наполняет все свободные слоты', () => {
+    const next = autoEquipNewlyUnlocked(EMPTY_EQUIPPED, 1, 30)
+    expect(next.frame).toBeTruthy()
+    expect(next.outfit).toBeTruthy()
+    expect(next.background).toBeTruthy()
+    expect(next.pet).toBe('pet-dragon')
+  })
+
+  it('без апа уровня ничего не меняет', () => {
+    const worn = { ...EMPTY_EQUIPPED, frame: 'frame-neon' }
+    expect(autoEquipNewlyUnlocked(worn, 5, 5)).toBe(worn)
+    expect(autoEquipNewlyUnlocked(worn, 8, 5)).toBe(worn)
   })
 })
 
