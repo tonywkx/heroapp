@@ -5,7 +5,9 @@ import type { StatId } from '../lib/stats'
 import { STAT_LIST, levelFromXp } from '../lib/stats'
 import type { CosmeticSlot, EquippedCosmetics } from '../lib/cosmetics'
 import {
+  COSMETIC_SLOTS,
   EMPTY_EQUIPPED,
+  autoEquipNewlyUnlocked,
   cosmeticById,
   equip,
   sanitizeEquipped,
@@ -51,6 +53,8 @@ interface QuestState {
   removeQuest: (id: string) => Promise<void>
   /** Надеть (rewardId) или снять (null) косметику в слоте. Пишет profiles.equipped. */
   setEquipped: (slot: CosmeticSlot, rewardId: string | null) => Promise<void>
+  /** Авто-надеть косметику, открытую при апе с prevLevel до nextLevel (пустые слоты). */
+  equipNewlyUnlocked: (prevLevel: number, nextLevel: number) => Promise<void>
 }
 
 const EMPTY_STAT_XP: Record<StatId, number> = Object.fromEntries(
@@ -186,6 +190,7 @@ export const useQuests = create<QuestState>((set, get) => ({
     }))
 
     /* вся арифметика XP/золота и история — на сервере (RPC), здесь только результат */
+    const prevLevel = levelFromXp(get().totalXp).level
     const { data, error } = await supabase.rpc(
       nextDone ? 'complete_quest' : 'uncomplete_quest',
       { q_id: id },
@@ -195,6 +200,10 @@ export const useQuests = create<QuestState>((set, get) => ({
       return
     }
     applyProfile(set, data as ProfileAggregate)
+    /* апнули уровень → свежеоткрытую косметику надеваем в пустые слоты, чтобы
+       награда сразу появилась на аватаре (ручной выбор не перетираем) */
+    const nextLevel = levelFromXp((data as ProfileAggregate).total_xp).level
+    await get().equipNewlyUnlocked(prevLevel, nextLevel)
     /* выполнение/отмена могли изменить набор активных дней — пересчитываем стрик */
     set({ streak: await fetchStreak() })
   },
@@ -208,7 +217,7 @@ export const useQuests = create<QuestState>((set, get) => ({
       await get().load()
       return
     }
-    /* пересчитанный профиль: списывает XP/золото за удалённый квест */
+    /* профиль после удаления: накопленный XP/золото сохраняются (лог не трётся) */
     applyProfile(set, data as ProfileAggregate)
   },
 
@@ -236,5 +245,19 @@ export const useQuests = create<QuestState>((set, get) => ({
     /* снимаем гейт и обновляем профиль в сторе локально — без перезагрузки */
     set({ name, gender, onboarded: true })
     return true
+  },
+
+  equipNewlyUnlocked: async (prevLevel, nextLevel) => {
+    const prev = get().equipped
+    const next = autoEquipNewlyUnlocked(prev, prevLevel, nextLevel)
+    /* ничего не надели (уровень тот же / все слоты заняты) — в БД не ходим */
+    const changed = COSMETIC_SLOTS.some((s) => prev[s] !== next[s])
+    if (!changed) return
+    set({ equipped: next })
+    const { error } = await supabase
+      .from('profiles')
+      .update({ equipped: next })
+      .eq('id', currentUserId())
+    if (error) set({ equipped: prev })
   },
 }))

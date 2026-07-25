@@ -57,6 +57,31 @@ export function unequip(equipped: EquippedCosmetics, slot: CosmeticSlot): Equipp
 }
 
 /**
+ * Авто-надевание свежеоткрытой косметики при апе уровня. Косметика, открытая
+ * на уровнях (prevLevel, nextLevel], надевается в СВОЙ слот — но только если он
+ * пуст: ручной выбор игрока не перетираем. Несколько наград на один слот →
+ * берём самую старшую по уровню (последнюю открытую). Награда чувствуется сразу.
+ */
+export function autoEquipNewlyUnlocked(
+  equipped: EquippedCosmetics,
+  prevLevel: number,
+  nextLevel: number,
+): EquippedCosmetics {
+  if (nextLevel <= prevLevel) return equipped
+  const result: EquippedCosmetics = { ...equipped }
+  /* слоты, которые игрок оставил пустыми до апа — только их трогаем */
+  const fillable = new Set(COSMETIC_SLOTS.filter((s) => result[s] == null))
+  /* REWARDS отсортированы по возрастанию уровня → в слот ляжет самая старшая
+     из открытых наград (последняя перезапись), при этом ручной выбор не трём */
+  for (const r of cosmeticRewards()) {
+    if (r.level > prevLevel && r.level <= nextLevel && fillable.has(r.slot)) {
+      result[r.slot] = r.id
+    }
+  }
+  return result
+}
+
+/**
  * Привести «надетое» из БД к чистому виду: оставить только то, что реально
  * открыто по уровню и стоит в правильном слоте. Защита от рассинхрона — битый
  * jsonb, чужой/устаревший id, предмет не в своём слоте. Никогда не падает.
