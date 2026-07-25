@@ -2,23 +2,45 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 
 /* Мокаем supabase-клиент и auth — стор тестируем без сети и без сессии.
    vi.hoisted: фабрика vi.mock поднимается над объявлениями, поэтому моки готовим тут */
-const { rpc, insertSingle } = vi.hoisted(() => ({ rpc: vi.fn(), insertSingle: vi.fn() }))
-
-vi.mock('../lib/supabase', () => ({
-  supabase: {
-    rpc,
-    from: () => ({
-      select: () => ({
-        order: () => Promise.resolve({ data: [], error: null }),
-        // fetchStreak фильтрует mood_checkins по настроению
-        lte: () => Promise.resolve({ data: [], error: null }),
-        single: () => Promise.resolve({ data: { name: 'Герой', gender: 'neutral', total_xp: 0, gold: 0, stat_xp: {}, equipped: null }, error: null }),
-      }),
-      insert: () => ({ select: () => ({ single: insertSingle }) }),
-      update: () => ({ eq: () => Promise.resolve({ data: null, error: null }) }),
-    }),
+const { rpc, insertSingle, profileRow } = vi.hoisted(() => ({
+  rpc: vi.fn(),
+  insertSingle: vi.fn(),
+  profileRow: {
+    name: 'Герой',
+    gender: 'neutral',
+    total_xp: 0,
+    gold: 0,
+    stat_xp: {},
+    equipped: null,
   },
 }))
+
+vi.mock('../lib/supabase', () => {
+  /* Цепочка-заглушка: любой фильтр (.gte/.lte/.eq/.order) возвращает сам себя,
+     а await отдаёт пустой результат. Так тест не ломается от нового звена
+     в запросе — проверяем поведение стора, а не форму query-builder'а. */
+  function query(result: { data: unknown; error: unknown } = { data: [], error: null }) {
+    const chain: Record<string, unknown> = {
+      then: (resolve: (v: unknown) => unknown) => Promise.resolve(result).then(resolve),
+      single: () => Promise.resolve({ data: profileRow, error: null }),
+    }
+    for (const method of ['select', 'order', 'gte', 'lte', 'eq']) {
+      chain[method] = () => chain
+    }
+    return chain
+  }
+
+  return {
+    supabase: {
+      rpc,
+      from: () => ({
+        ...query(),
+        insert: () => ({ select: () => ({ single: insertSingle }) }),
+        update: () => ({ eq: () => Promise.resolve({ data: null, error: null }) }),
+      }),
+    },
+  }
+})
 
 vi.mock('./auth', () => ({ currentUserId: () => 'user-1' }))
 
@@ -43,6 +65,7 @@ beforeEach(() => {
     totalXp: 0,
     gold: 0,
     statXp: { str: 0, int: 0, mnd: 0, cha: 0, gld: 0 },
+    pending: {},
     loading: false,
     error: false,
   })
@@ -138,6 +161,134 @@ describe('removeQuest', () => {
     // прежний список вернулся (load перезатрёт пустым моком, но prev восстановлен синхронно до load);
     // проверяем что итог детерминирован: load вернул пустой список из мока
     expect(rpc).toHaveBeenCalledWith('delete_quest', { q_id: 'q1' })
+  })
+})
+
+describe('toggleQuest: защита от гонки', () => {
+  it('второй тап по тому же квесту игнорируется, пока летит первый', async () => {
+    /* держим первый RPC незавершённым — имитируем медленную сеть */
+    let release: (v: unknown) => void = () => {}
+    rpc.mockReturnValueOnce(new Promise((r) => (release = r)))
+
+    const first = useQuests.getState().toggleQuest('q1')
+    expect(useQuests.getState().pending['q1']).toBe(true)
+
+    // повторный тап, пока первый в полёте — нового запроса быть не должно
+    await useQuests.getState().toggleQuest('q1')
+    expect(rpc).toHaveBeenCalledTimes(1)
+
+    release({ data: { total_xp: 40, gold: 4, stat_xp: { str: 40 } }, error: null })
+    await first
+    expect(useQuests.getState().pending['q1']).toBeUndefined()
+  })
+
+  it('после ответа квест снова можно переключить', async () => {
+    rpc.mockResolvedValue({ data: { total_xp: 40, gold: 4, stat_xp: {} }, error: null })
+
+    await useQuests.getState().toggleQuest('q1')
+    await useQuests.getState().toggleQuest('q1')
+
+    expect(rpc).toHaveBeenCalledTimes(2)
+    expect(rpc).toHaveBeenNthCalledWith(1, 'complete_quest', { q_id: 'q1' })
+    expect(rpc).toHaveBeenNthCalledWith(2, 'uncomplete_quest', { q_id: 'q1' })
+  })
+
+  it('pending снимается и при ошибке RPC', async () => {
+    rpc.mockResolvedValue({ data: null, error: { message: 'boom' } })
+
+    await useQuests.getState().toggleQuest('q1')
+
+    expect(useQuests.getState().pending['q1']).toBeUndefined()
+  })
+})
+
+describe('restoreQuest', () => {
+  it('возвращает удалённый квест с тем же id', async () => {
+    const removed = { ...baseQuest, id: 'q9', createdAt: '2026-06-15T00:00:00Z' }
+    useQuests.setState({ quests: [] })
+    insertSingle.mockResolvedValue({
+      data: {
+        id: 'q9',
+        title: 'Зарядка',
+        stat: 'str',
+        xp: 40,
+        type: 'daily',
+        completed_on: null,
+        created_at: '2026-06-15T00:00:00Z',
+      },
+      error: null,
+    })
+
+    const ok = await useQuests.getState().restoreQuest(removed)
+
+    expect(ok).toBe(true)
+    expect(useQuests.getState().quests.map((q) => q.id)).toEqual(['q9'])
+  })
+
+  it('при ошибке возвращает false и не трогает список', async () => {
+    useQuests.setState({ quests: [] })
+    insertSingle.mockResolvedValue({ data: null, error: { message: 'fail' } })
+
+    const ok = await useQuests.getState().restoreQuest({ ...baseQuest })
+
+    expect(ok).toBe(false)
+    expect(useQuests.getState().quests).toHaveLength(0)
+  })
+
+  it('вставляет на место по дате создания, а не в конец', async () => {
+    useQuests.setState({
+      quests: [
+        { ...baseQuest, id: 'new', createdAt: '2026-06-17T00:00:00Z' },
+        { ...baseQuest, id: 'old', createdAt: '2026-06-10T00:00:00Z' },
+      ],
+    })
+    insertSingle.mockResolvedValue({
+      data: {
+        id: 'mid',
+        title: 'Книга',
+        stat: 'int',
+        xp: 20,
+        type: 'once',
+        completed_on: null,
+        created_at: '2026-06-14T00:00:00Z',
+      },
+      error: null,
+    })
+
+    await useQuests.getState().restoreQuest({ ...baseQuest, id: 'mid' })
+
+    expect(useQuests.getState().quests.map((q) => q.id)).toEqual(['new', 'mid', 'old'])
+  })
+})
+
+describe('refreshToday', () => {
+  it('дейлик, закрытый вчера, на новый день снова активен', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 5, 16, 23, 59))
+    /* приложение осталось открытым с вечера: квест отмечен вчерашней датой */
+    useQuests.setState({
+      quests: [{ ...baseQuest, completedOn: '2026-06-16', done: true }],
+    })
+
+    // наступила полночь, вкладка вернулась в фокус
+    vi.setSystemTime(new Date(2026, 5, 17, 0, 1))
+    useQuests.getState().refreshToday()
+
+    expect(useQuests.getState().quests[0].done).toBe(false)
+    vi.useRealTimers()
+  })
+
+  it('квест, закрытый сегодня, остаётся выполненным', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 5, 16, 10, 0))
+    useQuests.setState({
+      quests: [{ ...baseQuest, completedOn: '2026-06-16', done: true }],
+    })
+
+    useQuests.getState().refreshToday()
+
+    expect(useQuests.getState().quests[0].done).toBe(true)
+    vi.useRealTimers()
   })
 })
 

@@ -1,13 +1,17 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 
-const { upsert } = vi.hoisted(() => ({ upsert: vi.fn() }))
+const { upsert, selectResult } = vi.hoisted(() => ({
+  upsert: vi.fn(),
+  /* результат чтения истории — тесты подменяют под свой сценарий */
+  selectResult: { current: { data: [] as unknown, error: null as unknown } },
+}))
 
 vi.mock('../lib/supabase', () => ({
   supabase: {
     from: () => ({
       select: () => ({
         gte: () => ({
-          order: () => Promise.resolve({ data: [], error: null }),
+          order: () => Promise.resolve(selectResult.current),
         }),
       }),
       upsert,
@@ -22,9 +26,10 @@ import { dayKey } from '../lib/mood'
 
 beforeEach(() => {
   upsert.mockReset()
+  selectResult.current = { data: [], error: null }
   vi.useFakeTimers()
   vi.setSystemTime(new Date(2026, 5, 16, 10, 0))
-  useMood.setState({ todayMood: null, history: [], loading: false })
+  useMood.setState({ todayMood: null, history: [], loading: false, error: false })
 })
 
 afterEach(() => vi.useRealTimers())
@@ -65,5 +70,41 @@ describe('checkIn', () => {
     await useMood.getState().checkIn(5)
 
     expect(useMood.getState().history).toContainEqual({ day: '2026-06-15', mood: 3 })
+  })
+
+  it('при ошибке записи откатывает оптимистичное состояние', async () => {
+    upsert.mockResolvedValue({ error: { message: 'offline' } })
+    /* до чек-ина сегодня уже стояло «норм» — после сбоя должно остаться оно */
+    const today = dayKey(new Date())
+    selectResult.current = { data: [{ day: today, mood: 3 }], error: null }
+    useMood.setState({ history: [{ day: today, mood: 3 }], todayMood: 3 })
+
+    await useMood.getState().checkIn(5)
+
+    expect(useMood.getState().todayMood).toBe(3)
+  })
+})
+
+describe('load', () => {
+  it('ошибка чтения ставит флаг error, а не «пустую историю»', async () => {
+    selectResult.current = { data: null, error: { message: 'network' } }
+
+    await useMood.getState().load()
+
+    const s = useMood.getState()
+    expect(s.error).toBe(true)
+    expect(s.loading).toBe(false)
+  })
+
+  it('успешная загрузка снимает error и заполняет историю', async () => {
+    const today = dayKey(new Date())
+    selectResult.current = { data: [{ day: today, mood: 4 }], error: null }
+
+    await useMood.getState().load()
+
+    const s = useMood.getState()
+    expect(s.error).toBe(false)
+    expect(s.todayMood).toBe(4)
+    expect(s.history).toHaveLength(1)
   })
 })

@@ -1,20 +1,28 @@
 import { useEffect } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Card } from './ui/Card'
-import { MOODS, dayKey, lastDays, supportPhrase } from '../lib/mood'
+import { MOODS, MOOD_HISTORY_DAYS, dayKey, lastDays, supportPhrase } from '../lib/mood'
 import { useMood } from '../store/mood'
+import { useQuests } from '../store/quests'
 
 const WEEKDAYS = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб']
 
 /** Карточка ежедневного чек-ина настроения с мини-графиком за неделю */
 export function MoodCheckin() {
   const { todayMood, history, load, checkIn } = useMood()
+  const refreshStreak = useQuests((s) => s.refreshStreak)
 
   useEffect(() => {
     load()
   }, [load])
 
-  const days = lastDays(7)
+  /* чек-ин меняет «дни отдыха», которые мостят стрик → пересчитываем его */
+  async function handleCheckIn(mood: number) {
+    await checkIn(mood)
+    await refreshStreak()
+  }
+
+  const days = lastDays(MOOD_HISTORY_DAYS)
   const moodByDay = new Map(history.map((h) => [h.day, h.mood]))
 
   return (
@@ -32,7 +40,7 @@ export function MoodCheckin() {
               aria-pressed={selected}
               aria-label={m.label}
               title={m.label}
-              onClick={() => checkIn(m.value)}
+              onClick={() => handleCheckIn(m.value)}
               /* key завязан на selected: выбор эмодзи перезапускает «всплеск» */
               key={`${m.value}-${selected}`}
               initial={false}
