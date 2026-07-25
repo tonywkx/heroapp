@@ -16,10 +16,11 @@ export function MoodCheckin() {
     load()
   }, [load])
 
-  /* чек-ин меняет «дни отдыха», которые мостят стрик → пересчитываем его */
+  /* чек-ин меняет «дни отдыха», которые мостят стрик → пересчитываем его.
+     Только если запись прошла: после отката пересчитывать нечего */
   async function handleCheckIn(mood: number) {
-    await checkIn(mood)
-    await refreshStreak()
+    const ok = await checkIn(mood)
+    if (ok) await refreshStreak()
   }
 
   const days = lastDays(MOOD_HISTORY_DAYS)

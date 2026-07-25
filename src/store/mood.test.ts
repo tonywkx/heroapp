@@ -76,12 +76,31 @@ describe('checkIn', () => {
     upsert.mockResolvedValue({ error: { message: 'offline' } })
     /* до чек-ина сегодня уже стояло «норм» — после сбоя должно остаться оно */
     const today = dayKey(new Date())
-    selectResult.current = { data: [{ day: today, mood: 3 }], error: null }
     useMood.setState({ history: [{ day: today, mood: 3 }], todayMood: 3 })
 
-    await useMood.getState().checkIn(5)
+    const ok = await useMood.getState().checkIn(5)
 
+    expect(ok).toBe(false)
     expect(useMood.getState().todayMood).toBe(3)
+    expect(useMood.getState().history).toEqual([{ day: today, mood: 3 }])
+  })
+
+  it('сбой чек-ина НЕ включает error: режим заботы не должен пропасть', async () => {
+    upsert.mockResolvedValue({ error: { message: 'offline' } })
+    /* сеть отказала: неудачный load() выставил бы error:true и выключил режим
+       заботы ровно тем, у кого низкое настроение — этого делать нельзя */
+    selectResult.current = { data: null, error: { message: 'offline' } }
+    useMood.setState({ history: [{ day: '2026-06-15', mood: 1 }], error: false })
+
+    await useMood.getState().checkIn(1)
+
+    expect(useMood.getState().error).toBe(false)
+    expect(useMood.getState().history).toEqual([{ day: '2026-06-15', mood: 1 }])
+  })
+
+  it('успешный чек-ин возвращает true', async () => {
+    upsert.mockResolvedValue({ error: null })
+    expect(await useMood.getState().checkIn(4)).toBe(true)
   })
 })
 
