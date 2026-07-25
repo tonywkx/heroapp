@@ -13,12 +13,16 @@ create table public.profiles (
   -- Надетая косметика: id награды по слотам. Это настройка игрока (как gender),
   -- НЕ агрегат — клиент пишет напрямую. Что разблокировано, считается по уровню.
   equipped jsonb not null default '{"frame":null,"background":null,"outfit":null,"pet":null}',
+  -- Прошёл ли онбординг (выбрал пол/имя). OAuth-юзеры приходят без них → false.
+  onboarded boolean not null default false,
   created_at timestamptz not null default now()
 );
 
 -- Для уже созданной БД (колонки ещё нет): применить отдельно.
 -- alter table public.profiles add column if not exists equipped jsonb not null
 --   default '{"frame":null,"background":null,"outfit":null,"pet":null}';
+-- alter table public.profiles add column if not exists onboarded boolean not null
+--   default false;  -- см. supabase/migrations/0002_add_onboarded.sql
 
 create table public.quests (
   id uuid primary key default gen_random_uuid(),
@@ -185,11 +189,13 @@ security definer
 set search_path = public
 as $$
 begin
-  insert into public.profiles (id, name, gender)
+  insert into public.profiles (id, name, gender, onboarded)
   values (
     new.id,
     coalesce(new.raw_user_meta_data ->> 'name', 'Герой'),
-    coalesce(new.raw_user_meta_data ->> 'gender', 'neutral')
+    coalesce(new.raw_user_meta_data ->> 'gender', 'neutral'),
+    -- email-signup ставит true (данные собраны формой); OAuth — нет ключа → false
+    coalesce((new.raw_user_meta_data ->> 'onboarded')::boolean, false)
   );
   return new;
 end;

@@ -36,12 +36,16 @@ interface QuestState {
   statXp: Record<StatId, number>
   name: string
   gender: AvatarGender
+  /** Прошёл ли онбординг (выбрал пол/имя). У OAuth-юзеров — false до экрана онбординга. */
+  onboarded: boolean
   streak: number
   equipped: EquippedCosmetics
   loading: boolean
   error: boolean
   load: () => Promise<void>
   clear: () => void
+  /** Записать пол/имя из онбординга в профиль и снять гейт (onboarded=true). */
+  completeOnboarding: (name: string, gender: AvatarGender) => Promise<boolean>
   addQuest: (q: NewQuest) => Promise<boolean>
   toggleQuest: (id: string) => Promise<void>
   removeQuest: (id: string) => Promise<void>
@@ -108,6 +112,8 @@ export const useQuests = create<QuestState>((set, get) => ({
   statXp: EMPTY_STAT_XP,
   name: '',
   gender: 'neutral',
+  /* true по умолчанию — чтобы онбординг не мелькал до загрузки профиля; правда придёт из load() */
+  onboarded: true,
   streak: 0,
   equipped: EMPTY_EQUIPPED,
   loading: true,
@@ -118,7 +124,7 @@ export const useQuests = create<QuestState>((set, get) => ({
     const [profileRes, questsRes, streak] = await Promise.all([
       supabase
         .from('profiles')
-        .select('name, gender, total_xp, gold, stat_xp, equipped')
+        .select('name, gender, total_xp, gold, stat_xp, equipped, onboarded')
         .single(),
       supabase.from('quests').select('*').order('created_at', { ascending: false }),
       fetchStreak(),
@@ -133,6 +139,7 @@ export const useQuests = create<QuestState>((set, get) => ({
       error: false,
       name: profileRes.data.name,
       gender: (profileRes.data.gender ?? 'neutral') as AvatarGender,
+      onboarded: profileRes.data.onboarded ?? true,
       totalXp,
       gold: profileRes.data.gold,
       statXp: { ...EMPTY_STAT_XP, ...profileRes.data.stat_xp },
@@ -151,6 +158,7 @@ export const useQuests = create<QuestState>((set, get) => ({
       statXp: EMPTY_STAT_XP,
       name: '',
       gender: 'neutral',
+      onboarded: true,
       streak: 0,
       equipped: EMPTY_EQUIPPED,
       loading: true,
@@ -217,5 +225,16 @@ export const useQuests = create<QuestState>((set, get) => ({
       .update({ equipped: next })
       .eq('id', currentUserId())
     if (error) set({ equipped: prev })
+  },
+
+  completeOnboarding: async (name, gender) => {
+    const { error } = await supabase
+      .from('profiles')
+      .update({ name, gender, onboarded: true })
+      .eq('id', currentUserId())
+    if (error) return false
+    /* снимаем гейт и обновляем профиль в сторе локально — без перезагрузки */
+    set({ name, gender, onboarded: true })
+    return true
   },
 }))
