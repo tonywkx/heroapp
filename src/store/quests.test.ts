@@ -138,3 +138,17 @@ describe('removeQuest', () => {
     expect(rpc).toHaveBeenCalledWith('delete_quest', { q_id: 'q1' })
   })
 })
+
+describe('completeOnboarding', () => {
+  it('успех снимает гейт и пишет пол/имя в стор', async () => {
+    useQuests.setState({ onboarded: false, name: '', gender: 'neutral' })
+
+    const ok = await useQuests.getState().completeOnboarding('Лея', 'female')
+
+    expect(ok).toBe(true)
+    const s = useQuests.getState()
+    expect(s.onboarded).toBe(true)
+    expect(s.name).toBe('Лея')
+    expect(s.gender).toBe('female')
+  })
+})
