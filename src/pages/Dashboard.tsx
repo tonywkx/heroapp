@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
@@ -16,21 +16,16 @@ import { LobbyBackground } from '../components/LobbyBackground'
 import type { StatId } from '../lib/stats'
 import { STAT_LIST, levelFromXp, titleForLevel } from '../lib/stats'
 import { balanceHint } from '../lib/balance'
+import { plural } from '../lib/plural'
 import { avatarMoodFromCheckin } from '../lib/mood'
 import { CARE_COPY, RECOVERY_PRESET, isCareMode } from '../lib/care'
-import type { DifficultyId, QuestType } from '../lib/quests'
+import type { DifficultyId, Quest, QuestType } from '../lib/quests'
 import { useQuests } from '../store/quests'
 import { useMood } from '../store/mood'
 import { useAuth } from '../store/auth'
 
-/** «день / дня / дней» по числу */
-function streakWord(n: number): string {
-  const mod10 = n % 10
-  const mod100 = n % 100
-  if (mod10 === 1 && mod100 !== 11) return 'день'
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'дня'
-  return 'дней'
-}
+/** Сколько держим предложение отменить удаление квеста */
+const UNDO_MS = 6000
 
 export function Dashboard() {
   /* пер-полевые селекторы: меняется только нужный кусок, не весь дашборд */
@@ -44,12 +39,16 @@ export function Dashboard() {
   const equipped = useQuests((s) => s.equipped)
   const loading = useQuests((s) => s.loading)
   const error = useQuests((s) => s.error)
+  const pending = useQuests((s) => s.pending)
   const load = useQuests((s) => s.load)
   const toggleQuest = useQuests((s) => s.toggleQuest)
   const removeQuest = useQuests((s) => s.removeQuest)
+  const restoreQuest = useQuests((s) => s.restoreQuest)
+  const refreshToday = useQuests((s) => s.refreshToday)
   const signOut = useAuth((s) => s.signOut)
   const todayMood = useMood((s) => s.todayMood)
   const moodHistory = useMood((s) => s.history)
+  const moodError = useMood((s) => s.error)
   const [sheetOpen, setSheetOpen] = useState(false)
   /** пресеты формы создания (из подсказки баланса или режима заботы) */
   const [preset, setPreset] = useState<{
@@ -58,7 +57,38 @@ export function Dashboard() {
     type?: QuestType
     placeholder?: string
   }>({})
+  /** только что удалённый квест — держим для «Вернуть» */
+  const [undoQuest, setUndoQuest] = useState<Quest | null>(null)
+  const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const { level, intoLevel, needed } = levelFromXp(totalXp)
+
+  /* приложение могло провисеть в фоне через полночь — на возврате обновляем
+     «выполнено сегодня», иначе вчерашние дейлики выглядят закрытыми */
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refreshToday()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [refreshToday])
+
+  /* таймер undo не должен пережить размонтирование */
+  useEffect(() => () => clearTimeout(undoTimer.current ?? undefined), [])
+
+  function handleRemove(quest: Quest) {
+    removeQuest(quest.id)
+    setUndoQuest(quest)
+    clearTimeout(undoTimer.current ?? undefined)
+    undoTimer.current = setTimeout(() => setUndoQuest(null), UNDO_MS)
+  }
+
+  async function handleUndo() {
+    const quest = undoQuest
+    if (!quest) return
+    setUndoQuest(null)
+    clearTimeout(undoTimer.current ?? undefined)
+    await restoreQuest(quest)
+  }
 
   /* загрузка/очистка профиля — в App (SignedIn), до выбора экрана онбординг/дашборд */
 
@@ -68,8 +98,13 @@ export function Dashboard() {
     return STAT_LIST.map((s) => statXp[s.id] / radarMax)
   }, [statXp])
 
-  /* режим заботы: 2+ дня подряд низкое настроение — самочувствие важнее баланса */
-  const careMode = useMemo(() => isCareMode(moodHistory), [moodHistory])
+  /* режим заботы: 2+ дня подряд низкое настроение — самочувствие важнее баланса.
+     При ошибке загрузки истории режим не включаем: пустая история — это «нет
+     данных», а не «всё хорошо», и решать по ней нельзя */
+  const careMode = useMemo(
+    () => !moodError && isCareMode(moodHistory),
+    [moodError, moodHistory],
+  )
   /* анти-выгорание: подсказка при перекосе билда; в режиме заботы её прячем */
   const hint = useMemo(() => (careMode ? null : balanceHint(statXp)), [careMode, statXp])
 
@@ -156,7 +191,7 @@ export function Dashboard() {
           <div className="mt-2 inline-flex items-center gap-1.5 sticker-sm bg-tang/20 px-3 py-1 font-display text-xs font-extrabold text-tang">
             <span>🔥</span>
             <span>
-              Стрик: {streak} {streakWord(streak)}
+              Стрик: {streak} {plural(streak, ['день', 'дня', 'дней'])}
             </span>
           </div>
         )}
@@ -238,8 +273,9 @@ export function Dashboard() {
               >
                 <button
                   onClick={() => toggleQuest(q.id)}
+                  disabled={!!pending[q.id]}
                   aria-label={q.done ? 'Отменить выполнение' : 'Выполнить квест'}
-                  className={`sticker-sm grid size-9 shrink-0 cursor-pointer place-items-center font-black text-ink ${
+                  className={`sticker-sm grid size-9 shrink-0 cursor-pointer place-items-center font-black text-ink disabled:cursor-wait disabled:opacity-70 ${
                     q.done ? 'bg-volt' : 'bg-panel-deep'
                   }`}
                 >
@@ -256,7 +292,7 @@ export function Dashboard() {
                   +{q.xp}
                 </span>
                 <button
-                  onClick={() => removeQuest(q.id)}
+                  onClick={() => handleRemove(q)}
                   aria-label="Удалить квест"
                   className="shrink-0 cursor-pointer text-lg text-mist/50 transition-colors hover:text-blaze"
                 >
@@ -276,6 +312,35 @@ export function Dashboard() {
         initialPlaceholder={preset.placeholder}
         onClose={() => setSheetOpen(false)}
       />
+      {/* Отмена удаления: промах по «✕» на телефоне не должен стирать квест молча.
+          Выше XpToast, чтобы «+N XP» и «Квест удалён» не наезжали друг на друга. */}
+      <AnimatePresence>
+        {undoQuest && (
+          <motion.div
+            className="pointer-events-none fixed inset-x-0 bottom-20 z-50 flex justify-center px-4"
+            initial={{ y: 40, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: 20, opacity: 0 }}
+            transition={{ type: 'spring', stiffness: 400, damping: 26 }}
+          >
+            <div
+              role="status"
+              className="sticker-sm pointer-events-auto flex max-w-full items-center gap-3 bg-panel px-4 py-2"
+            >
+              <span className="min-w-0 truncate text-sm font-bold text-frost">
+                Квест удалён
+              </span>
+              <button
+                onClick={handleUndo}
+                className="shrink-0 cursor-pointer font-display text-xs font-extrabold uppercase text-volt transition-colors hover:text-frost"
+              >
+                Вернуть
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       <LevelUpOverlay />
       <XpToast />
     </div>
