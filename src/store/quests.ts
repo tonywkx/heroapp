@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { Quest, QuestType } from '../lib/quests'
-import { currentStreak, isQuestDoneToday } from '../lib/quests'
+import { STREAK_WINDOW_DAYS, currentStreak, isQuestDoneToday } from '../lib/quests'
+import { dayKeyAgo } from '../lib/day'
 import type { StatId } from '../lib/stats'
 import { STAT_LIST, levelFromXp } from '../lib/stats'
 import type { CosmeticSlot, EquippedCosmetics } from '../lib/cosmetics'
@@ -51,6 +52,14 @@ interface QuestState {
   addQuest: (q: NewQuest) => Promise<boolean>
   toggleQuest: (id: string) => Promise<void>
   removeQuest: (id: string) => Promise<void>
+  /** Вернуть только что удалённый квест (undo). Восстанавливает с тем же id. */
+  restoreQuest: (quest: Quest) => Promise<boolean>
+  /** Пересчитать стрик из лога. Зовёт mood-стор: чек-ин меняет дни отдыха. */
+  refreshStreak: () => Promise<void>
+  /** Пересчитать «выполнено сегодня» по текущей дате (приложение пережило полночь). */
+  refreshToday: () => void
+  /** Идут ли сейчас запросы по этим квестам — кнопка блокируется до ответа. */
+  pending: Record<string, boolean>
   /** Надеть (rewardId) или снять (null) косметику в слоте. Пишет profiles.equipped. */
   setEquipped: (slot: CosmeticSlot, rewardId: string | null) => Promise<void>
   /** Авто-надеть косметику, открытую при апе с prevLevel до nextLevel (пустые слоты). */
@@ -97,11 +106,19 @@ function applyProfile(set: (p: Partial<QuestState>) => void, p: ProfileAggregate
 /**
  * Пересчитать стрик: дни активности из лога + «дни отдыха» (низкое настроение).
  * День отдыха не рвёт стрик — мост через честно отмеченную паузу.
+ *
+ * Грузим только окно STREAK_WINDOW_DAYS: стрик непрерывен от сегодня, поэтому
+ * вся история за всё время не нужна — иначе запрос рос бы линейно и навсегда.
  */
 async function fetchStreak(): Promise<number> {
+  const since = dayKeyAgo(STREAK_WINDOW_DAYS)
   const [completions, moods] = await Promise.all([
-    supabase.from('quest_completions').select('day'),
-    supabase.from('mood_checkins').select('day, mood').lte('mood', LOW_MOOD),
+    supabase.from('quest_completions').select('day').gte('day', since),
+    supabase
+      .from('mood_checkins')
+      .select('day, mood')
+      .gte('day', since)
+      .lte('mood', LOW_MOOD),
   ])
   if (completions.error || !completions.data) return 0
   const activeDays = new Set(completions.data.map((r) => r.day as string))
@@ -120,6 +137,7 @@ export const useQuests = create<QuestState>((set, get) => ({
   onboarded: true,
   streak: 0,
   equipped: EMPTY_EQUIPPED,
+  pending: {},
   loading: true,
   error: false,
 
@@ -165,6 +183,7 @@ export const useQuests = create<QuestState>((set, get) => ({
       onboarded: true,
       streak: 0,
       equipped: EMPTY_EQUIPPED,
+      pending: {},
       loading: true,
       error: false,
     }),
@@ -183,10 +202,14 @@ export const useQuests = create<QuestState>((set, get) => ({
   toggleQuest: async (id) => {
     const quest = get().quests.find((q) => q.id === id)
     if (!quest) return
+    /* запрос по этому квесту уже летит — второй тап игнорируем, иначе complete и
+       uncomplete гоняются наперегонки и профиль применяется в порядке ответов */
+    if (get().pending[id]) return
     const nextDone = !quest.done
     /* оптимистично — мгновенный отклик UI, при ошибке перезагружаем правду из БД */
     set((s) => ({
       quests: s.quests.map((q) => (q.id === id ? { ...q, done: nextDone } : q)),
+      pending: { ...s.pending, [id]: true },
     }))
 
     /* вся арифметика XP/золота и история — на сервере (RPC), здесь только результат */
@@ -195,6 +218,11 @@ export const useQuests = create<QuestState>((set, get) => ({
       nextDone ? 'complete_quest' : 'uncomplete_quest',
       { q_id: id },
     )
+    set((s) => {
+      const pending = { ...s.pending }
+      delete pending[id]
+      return { pending }
+    })
     if (error || !data) {
       await get().load()
       return
@@ -205,7 +233,22 @@ export const useQuests = create<QuestState>((set, get) => ({
     const nextLevel = levelFromXp((data as ProfileAggregate).total_xp).level
     await get().equipNewlyUnlocked(prevLevel, nextLevel)
     /* выполнение/отмена могли изменить набор активных дней — пересчитываем стрик */
+    await get().refreshStreak()
+  },
+
+  refreshStreak: async () => {
     set({ streak: await fetchStreak() })
+  },
+
+  refreshToday: () => {
+    /* PWA живёт на телефоне в фоне: открытое с вечера приложение утром показывало бы
+       вчерашние дейлики выполненными, т.к. done считался один раз при загрузке */
+    const quests = get().quests
+    const next = quests.map((q) => {
+      const done = isQuestDoneToday(q.completedOn)
+      return done === q.done ? q : { ...q, done }
+    })
+    if (next.some((q, i) => q !== quests[i])) set({ quests: next })
   },
 
   removeQuest: async (id) => {
@@ -219,6 +262,34 @@ export const useQuests = create<QuestState>((set, get) => ({
     }
     /* профиль после удаления: накопленный XP/золото сохраняются (лог не трётся) */
     applyProfile(set, data as ProfileAggregate)
+  },
+
+  restoreQuest: async (quest) => {
+    /* Отмена удаления: создаём квест заново с ТЕМ ЖЕ id — так осиротевшие записи
+       в quest_completions (quest_id стал null) не воскресают как дубли, а сам
+       квест возвращается на место со своим прогрессом за сегодня. */
+    const { data, error } = await supabase
+      .from('quests')
+      .insert({
+        id: quest.id,
+        user_id: currentUserId(),
+        title: quest.title,
+        stat: quest.stat,
+        xp: quest.xp,
+        type: quest.type,
+        completed_on: quest.completedOn,
+        created_at: quest.createdAt,
+      })
+      .select()
+      .single()
+    if (error || !data) return false
+    /* возвращаем на прежнее место по дате создания (список — по убыванию created_at) */
+    set((s) => ({
+      quests: [...s.quests, mapRow(data as QuestRow)].sort((a, b) =>
+        b.createdAt.localeCompare(a.createdAt),
+      ),
+    }))
+    return true
   },
 
   setEquipped: async (slot, rewardId) => {
