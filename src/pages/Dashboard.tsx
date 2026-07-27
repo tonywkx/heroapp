@@ -57,13 +57,15 @@ export function Dashboard() {
     type?: QuestType
     placeholder?: string
   }>({})
-  /** только что удалённый квест — держим для «Вернуть» */
-  const [undoQuest, setUndoQuest] = useState<Quest | null>(null)
-  const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  /** промис текущего удаления — undo ждёт его, чтобы не гнаться с DELETE */
-  const removing = useRef<Promise<void> | null>(null)
+  /** очередь удалённых квестов, которые ещё можно вернуть (последний — сверху) */
+  const [undoQueue, setUndoQueue] = useState<Quest[]>([])
+  const undoTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
   const [undoBusy, setUndoBusy] = useState(false)
   const [undoError, setUndoError] = useState(false)
+  /** квесты, по которым сейчас летит DELETE — защита от повторного тапа */
+  const [removingIds, setRemovingIds] = useState<Set<string>>(new Set())
+  /* показываем самый свежий из ещё доступных к возврату */
+  const undoQuest = undoQueue[undoQueue.length - 1] ?? null
   const { level, intoLevel, needed } = levelFromXp(totalXp)
 
   /* приложение могло провисеть в фоне через полночь — на возврате обновляем
@@ -76,17 +78,39 @@ export function Dashboard() {
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [refreshToday])
 
-  /* таймер undo не должен пережить размонтирование */
-  useEffect(() => () => clearTimeout(undoTimer.current ?? undefined), [])
+  /* таймеры undo не должны пережить размонтирование */
+  useEffect(() => {
+    const timers = undoTimers.current
+    return () => timers.forEach(clearTimeout)
+  }, [])
 
-  function handleRemove(quest: Quest) {
-    /* держим сам промис удаления: «Вернуть» обязано дождаться завершения DELETE,
-       иначе восстановление гонится с ним и квест теряется совсем */
-    removing.current = removeQuest(quest.id)
-    setUndoQuest(quest)
+  /** Убрать квест из очереди возврата и погасить его таймер */
+  function dropFromUndo(id: string) {
+    clearTimeout(undoTimers.current.get(id))
+    undoTimers.current.delete(id)
+    setUndoQueue((q) => q.filter((item) => item.id !== id))
+  }
+
+  async function handleRemove(quest: Quest) {
+    if (removingIds.has(quest.id)) return
+    setRemovingIds((s) => new Set(s).add(quest.id))
+    /* Дожидаемся ответа сервера и только потом предлагаем «Вернуть»: после
+       неудачного удаления квест откатывается обратно в список, и восстановление
+       создало бы его второй экземпляр. Каждый квест ждёт своей очереди
+       независимо — удаление двух подряд не отменяет возврат первого. */
+    const ok = await removeQuest(quest.id)
+    setRemovingIds((s) => {
+      const next = new Set(s)
+      next.delete(quest.id)
+      return next
+    })
+    if (!ok) return
     setUndoError(false)
-    clearTimeout(undoTimer.current ?? undefined)
-    undoTimer.current = setTimeout(() => setUndoQuest(null), UNDO_MS)
+    setUndoQueue((q) => [...q, quest])
+    undoTimers.current.set(
+      quest.id,
+      setTimeout(() => dropFromUndo(quest.id), UNDO_MS),
+    )
   }
 
   async function handleUndo() {
@@ -94,9 +118,10 @@ export function Dashboard() {
     if (!quest || undoBusy) return
     setUndoBusy(true)
     setUndoError(false)
-    clearTimeout(undoTimer.current ?? undefined)
-    /* сначала дожидаемся удаления, потом создаём заново */
-    await removing.current
+    /* таймер гасим сразу, но из очереди убираем только после успеха —
+       иначе при ошибке тост исчезнет и повторить будет нечем */
+    clearTimeout(undoTimers.current.get(quest.id))
+    undoTimers.current.delete(quest.id)
     const ok = await restoreQuest(quest)
     setUndoBusy(false)
     if (!ok) {
@@ -104,7 +129,7 @@ export function Dashboard() {
       setUndoError(true)
       return
     }
-    setUndoQuest(null)
+    setUndoQueue((q) => q.filter((item) => item.id !== quest.id))
   }
 
   /* загрузка/очистка профиля — в App (SignedIn), до выбора экрана онбординг/дашборд */
@@ -310,8 +335,9 @@ export function Dashboard() {
                 </span>
                 <button
                   onClick={() => handleRemove(q)}
+                  disabled={removingIds.has(q.id)}
                   aria-label="Удалить квест"
-                  className="shrink-0 cursor-pointer text-lg text-mist/50 transition-colors hover:text-blaze"
+                  className="shrink-0 cursor-pointer text-lg text-mist/50 transition-colors hover:text-blaze disabled:cursor-wait disabled:opacity-50"
                 >
                   ✕
                 </button>
