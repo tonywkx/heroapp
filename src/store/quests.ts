@@ -51,7 +51,8 @@ interface QuestState {
   completeOnboarding: (name: string, gender: AvatarGender) => Promise<boolean>
   addQuest: (q: NewQuest) => Promise<boolean>
   toggleQuest: (id: string) => Promise<void>
-  removeQuest: (id: string) => Promise<void>
+  /** Удалить квест. false — удаление не прошло, квест остался в списке. */
+  removeQuest: (id: string) => Promise<boolean>
   /** Вернуть только что удалённый квест (undo). Восстанавливает с тем же id. */
   restoreQuest: (quest: Quest) => Promise<boolean>
   /** Пересчитать стрик из лога. Зовёт mood-стор: чек-ин меняет дни отдыха. */
@@ -268,21 +269,28 @@ export const useQuests = create<QuestState>((set, get) => ({
     if (error || !data) {
       set({ quests: prev })
       await get().load()
-      return
+      /* false — квест на месте; UI не должен предлагать «Вернуть», иначе
+         восстановление создаст второй экземпляр того же квеста */
+      return false
     }
     /* профиль после удаления: накопленный XP/золото сохраняются (лог не трётся) */
     applyProfile(set, data as ProfileAggregate)
+    return true
   },
 
   restoreQuest: async (quest) => {
     /* Отмена удаления: создаём НОВЫЙ квест (id и created_at генерирует Postgres,
-       как в addQuest). Старый id переиспользовать нельзя: delete_quest обнулил
-       quest_id в quest_completions навсегда (on delete set null), поэтому те
-       записи к квесту уже не относятся — уникальность (quest_id, day) их больше
-       не защищает, и повторное выполнение начислило бы XP за день второй раз.
-       Открепленный лог остаётся в базе, так что накопленный XP не теряется
-       (см. migrations/0003). completed_on переносим: если квест был закрыт
-       сегодня, он и вернётся закрытым. */
+       как в addQuest). Старый id переиспользовать нельзя — он больше ничего не
+       защищает: delete_quest обнулил quest_id в quest_completions (on delete set
+       null), и запись за сегодня уже откреплена от любого квеста.
+
+       completed_on НЕ переносим — квест возвращается открытым. Иначе он выглядел
+       бы закрытым, но его отметка не связана ни с одной строкой лога: снятие
+       галочки ничего бы не удалило (uncomplete_quest ищет по quest_id), а
+       повторная отметка вставила бы ВТОРУЮ строку за тот же день — уникальность
+       (quest_id, day) с новым id этому не мешает, и recalc_profile заплатил бы
+       за день дважды. XP за сегодня уже начислен и сохранён в откреплённом логе
+       (см. migrations/0003) — он не теряется, просто галочка не возвращается. */
     const { data, error } = await supabase
       .from('quests')
       .insert({
@@ -291,7 +299,6 @@ export const useQuests = create<QuestState>((set, get) => ({
         stat: quest.stat,
         xp: quest.xp,
         type: quest.type,
-        completed_on: quest.completedOn,
       })
       .select()
       .single()
