@@ -45,6 +45,7 @@ export function Dashboard() {
   const todayMood = useMood((s) => s.todayMood)
   const moodHistory = useMood((s) => s.history)
   const moodError = useMood((s) => s.error)
+  const refreshMoodToday = useMood((s) => s.refreshToday)
   const [sheetOpen, setSheetOpen] = useState(false)
   /** пресеты формы создания (из подсказки баланса или режима заботы) */
   const [preset, setPreset] = useState<{
@@ -58,14 +59,17 @@ export function Dashboard() {
   const { level, intoLevel, needed } = levelFromXp(totalXp)
 
   /* приложение могло провисеть в фоне через полночь — на возврате обновляем
-     «выполнено сегодня», иначе вчерашние дейлики выглядят закрытыми */
+     всё, что завязано на «сегодня»: и выполненность дейликов, и чек-ин
+     настроения (иначе вчерашний эмодзи остаётся подсвеченным) */
   useEffect(() => {
     const onVisible = () => {
-      if (document.visibilityState === 'visible') refreshToday()
+      if (document.visibilityState !== 'visible') return
+      refreshToday()
+      refreshMoodToday()
     }
     document.addEventListener('visibilitychange', onVisible)
     return () => document.removeEventListener('visibilitychange', onVisible)
-  }, [refreshToday])
+  }, [refreshToday, refreshMoodToday])
 
   async function handleRemove(id: string) {
     /* ref, а не state: два тапа в одном тике читают одно и то же значение из
@@ -280,7 +284,7 @@ export function Dashboard() {
                 <button
                   onClick={() => handleRemove(q.id)}
                   aria-label="Удалить квест"
-                  className="shrink-0 cursor-pointer text-lg text-mist/50 transition-colors hover:text-blaze disabled:cursor-wait disabled:opacity-50"
+                  className="shrink-0 cursor-pointer text-lg text-mist/50 transition-colors hover:text-blaze"
                 >
                   ✕
                 </button>

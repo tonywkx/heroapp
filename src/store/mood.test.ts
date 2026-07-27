@@ -102,6 +102,58 @@ describe('checkIn', () => {
     upsert.mockResolvedValue({ error: null })
     expect(await useMood.getState().checkIn(4)).toBe(true)
   })
+
+  it('провалившийся чек-ин не откатывает более свежий успешный', async () => {
+    const today = dayKey(new Date())
+    /* первый запрос медленный и упадёт, второй пройдёт раньше него */
+    let failSlow: (v: { error: unknown }) => void = () => {}
+    upsert
+      .mockReturnValueOnce(new Promise((r) => (failSlow = r)))
+      .mockResolvedValueOnce({ error: null })
+
+    const first = useMood.getState().checkIn(1)
+    const second = await useMood.getState().checkIn(5)
+    failSlow({ error: { message: 'offline' } })
+    await first
+
+    expect(second).toBe(true)
+    /* победил последний чек-ин, а не откат опоздавшего неудачника */
+    expect(useMood.getState().todayMood).toBe(5)
+    expect(useMood.getState().history).toContainEqual({ day: today, mood: 5 })
+  })
+
+  it('saving отмечает запись в полёте и снимается после ответа', async () => {
+    let release: (v: { error: unknown }) => void = () => {}
+    upsert.mockReturnValueOnce(new Promise((r) => (release = r)))
+
+    const pending = useMood.getState().checkIn(3)
+    expect(useMood.getState().saving).toBe(true)
+
+    release({ error: null })
+    await pending
+    expect(useMood.getState().saving).toBe(false)
+  })
+})
+
+describe('refreshToday', () => {
+  it('после полуночи вчерашний чек-ин перестаёт считаться сегодняшним', () => {
+    /* приложение провисело в фоне: в сторе стоит вчерашнее настроение */
+    useMood.setState({ history: [{ day: '2026-06-16', mood: 4 }], todayMood: 4 })
+
+    vi.setSystemTime(new Date(2026, 5, 17, 0, 1))
+    useMood.getState().refreshToday()
+
+    expect(useMood.getState().todayMood).toBeNull()
+  })
+
+  it('в течение того же дня ничего не меняет', () => {
+    const today = dayKey(new Date())
+    useMood.setState({ history: [{ day: today, mood: 4 }], todayMood: 4 })
+
+    useMood.getState().refreshToday()
+
+    expect(useMood.getState().todayMood).toBe(4)
+  })
 })
 
 describe('load', () => {

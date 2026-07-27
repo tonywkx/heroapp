@@ -2,31 +2,39 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 
 /* Мокаем supabase-клиент и auth — стор тестируем без сети и без сессии.
    vi.hoisted: фабрика vi.mock поднимается над объявлениями, поэтому моки готовим тут */
-const { rpc, insertSingle, insertArg, selectResult, profileRow } = vi.hoisted(() => ({
-  rpc: vi.fn(),
-  insertSingle: vi.fn(),
-  /* фиксирует payload, ушедший в .insert() — тесты проверяют, что именно шлём */
-  insertArg: vi.fn(),
-  /* результат select-запросов (лог выполнений, чек-ины) — тесты подменяют */
-  selectResult: { current: { data: [] as unknown, error: null as unknown } },
-  profileRow: {
-    name: 'Герой',
-    gender: 'neutral',
-    total_xp: 0,
-    gold: 0,
-    stat_xp: {},
-    equipped: null,
-  },
-}))
+const { rpc, insertSingle, insertArg, selectResult, questsResult, profileRow } =
+  vi.hoisted(() => ({
+    rpc: vi.fn(),
+    insertSingle: vi.fn(),
+    /* фиксирует payload, ушедший в .insert() — тесты проверяют, что именно шлём */
+    insertArg: vi.fn(),
+    /* результат select лога/чек-инов (влияет на стрик) — тесты подменяют */
+    selectResult: { current: { data: [] as unknown, error: null as unknown } },
+    /* результат запроса самих квестов — отдельно, чтобы ронять их независимо */
+    questsResult: { current: { data: [] as unknown, error: null as unknown } },
+    profileRow: {
+      name: 'Герой',
+      gender: 'neutral',
+      total_xp: 0,
+      gold: 0,
+      stat_xp: {},
+      equipped: null,
+    },
+  }))
 
 vi.mock('../lib/supabase', () => {
   /* Цепочка-заглушка: любой фильтр (.gte/.lte/.eq/.order) возвращает сам себя,
-     а await отдаёт пустой результат. Так тест не ломается от нового звена
-     в запросе — проверяем поведение стора, а не форму query-builder'а. */
-  function query() {
+     а await отдаёт результат для своей таблицы. Результат именно по таблице —
+     иначе «уронить только лог выполнений» невозможно: ошибка прилетала бы и в
+     запрос квестов, load() уходил бы в ранний return, и тест проверял бы не то. */
+  function query(table: string) {
     const chain: Record<string, unknown> = {
       then: (resolve: (v: unknown) => unknown) =>
-        Promise.resolve(selectResult.current).then(resolve),
+        Promise.resolve(
+          table === 'quest_completions' || table === 'mood_checkins'
+            ? selectResult.current
+            : questsResult.current,
+        ).then(resolve),
       single: () => Promise.resolve({ data: profileRow, error: null }),
     }
     for (const method of ['select', 'order', 'gte', 'lte', 'eq']) {
@@ -38,8 +46,8 @@ vi.mock('../lib/supabase', () => {
   return {
     supabase: {
       rpc,
-      from: () => ({
-        ...query(),
+      from: (table: string) => ({
+        ...query(table),
         insert: (payload: unknown) => {
           insertArg(payload)
           return { select: () => ({ single: insertSingle }) }
@@ -70,6 +78,7 @@ beforeEach(() => {
   insertSingle.mockReset()
   insertArg.mockReset()
   selectResult.current = { data: [], error: null }
+  questsResult.current = { data: [], error: null }
   useQuests.setState({
     quests: [{ ...baseQuest }],
     totalXp: 0,
@@ -215,6 +224,30 @@ describe('toggleQuest: защита от гонки', () => {
   })
 })
 
+
+describe('load: стрик при сбое чтения лога', () => {
+  it('не обнуляет уже известный стрик, если лог не прочитался', async () => {
+    /* toggleQuest при ошибке RPC уходит в load() — самый вероятный путь сюда.
+       Офлайн-тап не должен стирать честный стрик, ради чего fetchStreak и
+       возвращает null (та же защита, что в refreshStreak). */
+    useQuests.setState({ streak: 12 })
+    selectResult.current = { data: null, error: { message: 'offline' } }
+    rpc.mockResolvedValue({ data: null, error: { message: 'boom' } })
+
+    await useQuests.getState().toggleQuest('q1')
+
+    expect(useQuests.getState().streak).toBe(12)
+  })
+
+  it('на первой загрузке без данных стрик 0', async () => {
+    useQuests.setState({ streak: 0 })
+    selectResult.current = { data: null, error: { message: 'offline' } }
+
+    await useQuests.getState().load()
+
+    expect(useQuests.getState().streak).toBe(0)
+  })
+})
 
 describe('refreshStreak', () => {
   it('при ошибке чтения лога сохраняет прежний стрик, а не обнуляет', async () => {
