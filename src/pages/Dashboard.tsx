@@ -19,13 +19,10 @@ import { balanceHint } from '../lib/balance'
 import { plural } from '../lib/plural'
 import { avatarMoodFromCheckin } from '../lib/mood'
 import { CARE_COPY, RECOVERY_PRESET, isCareMode } from '../lib/care'
-import type { DifficultyId, Quest, QuestType } from '../lib/quests'
+import type { DifficultyId, QuestType } from '../lib/quests'
 import { useQuests } from '../store/quests'
 import { useMood } from '../store/mood'
 import { useAuth } from '../store/auth'
-
-/** Сколько держим предложение отменить удаление квеста */
-const UNDO_MS = 6000
 
 export function Dashboard() {
   /* пер-полевые селекторы: меняется только нужный кусок, не весь дашборд */
@@ -43,7 +40,6 @@ export function Dashboard() {
   const load = useQuests((s) => s.load)
   const toggleQuest = useQuests((s) => s.toggleQuest)
   const removeQuest = useQuests((s) => s.removeQuest)
-  const restoreQuest = useQuests((s) => s.restoreQuest)
   const refreshToday = useQuests((s) => s.refreshToday)
   const signOut = useAuth((s) => s.signOut)
   const todayMood = useMood((s) => s.todayMood)
@@ -57,15 +53,8 @@ export function Dashboard() {
     type?: QuestType
     placeholder?: string
   }>({})
-  /** очередь удалённых квестов, которые ещё можно вернуть (последний — сверху) */
-  const [undoQueue, setUndoQueue] = useState<Quest[]>([])
-  const undoTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
-  const [undoBusy, setUndoBusy] = useState(false)
-  const [undoError, setUndoError] = useState(false)
   /** квесты, по которым сейчас летит DELETE — защита от повторного тапа */
-  const [removingIds, setRemovingIds] = useState<Set<string>>(new Set())
-  /* показываем самый свежий из ещё доступных к возврату */
-  const undoQuest = undoQueue[undoQueue.length - 1] ?? null
+  const removingIds = useRef(new Set<string>())
   const { level, intoLevel, needed } = levelFromXp(totalXp)
 
   /* приложение могло провисеть в фоне через полночь — на возврате обновляем
@@ -78,58 +67,13 @@ export function Dashboard() {
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [refreshToday])
 
-  /* таймеры undo не должны пережить размонтирование */
-  useEffect(() => {
-    const timers = undoTimers.current
-    return () => timers.forEach(clearTimeout)
-  }, [])
-
-  /** Убрать квест из очереди возврата и погасить его таймер */
-  function dropFromUndo(id: string) {
-    clearTimeout(undoTimers.current.get(id))
-    undoTimers.current.delete(id)
-    setUndoQueue((q) => q.filter((item) => item.id !== id))
-  }
-
-  async function handleRemove(quest: Quest) {
-    if (removingIds.has(quest.id)) return
-    setRemovingIds((s) => new Set(s).add(quest.id))
-    /* Дожидаемся ответа сервера и только потом предлагаем «Вернуть»: после
-       неудачного удаления квест откатывается обратно в список, и восстановление
-       создало бы его второй экземпляр. Каждый квест ждёт своей очереди
-       независимо — удаление двух подряд не отменяет возврат первого. */
-    const ok = await removeQuest(quest.id)
-    setRemovingIds((s) => {
-      const next = new Set(s)
-      next.delete(quest.id)
-      return next
-    })
-    if (!ok) return
-    setUndoError(false)
-    setUndoQueue((q) => [...q, quest])
-    undoTimers.current.set(
-      quest.id,
-      setTimeout(() => dropFromUndo(quest.id), UNDO_MS),
-    )
-  }
-
-  async function handleUndo() {
-    const quest = undoQuest
-    if (!quest || undoBusy) return
-    setUndoBusy(true)
-    setUndoError(false)
-    /* таймер гасим сразу, но из очереди убираем только после успеха —
-       иначе при ошибке тост исчезнет и повторить будет нечем */
-    clearTimeout(undoTimers.current.get(quest.id))
-    undoTimers.current.delete(quest.id)
-    const ok = await restoreQuest(quest)
-    setUndoBusy(false)
-    if (!ok) {
-      /* не вышло — тост оставляем с сообщением, чтобы можно было повторить */
-      setUndoError(true)
-      return
-    }
-    setUndoQueue((q) => q.filter((item) => item.id !== quest.id))
+  async function handleRemove(id: string) {
+    /* ref, а не state: два тапа в одном тике читают одно и то же значение из
+       замыкания рендера, и оба ушли бы в DELETE */
+    if (removingIds.current.has(id)) return
+    removingIds.current.add(id)
+    await removeQuest(id)
+    removingIds.current.delete(id)
   }
 
   /* загрузка/очистка профиля — в App (SignedIn), до выбора экрана онбординг/дашборд */
@@ -334,8 +278,7 @@ export function Dashboard() {
                   +{q.xp}
                 </span>
                 <button
-                  onClick={() => handleRemove(q)}
-                  disabled={removingIds.has(q.id)}
+                  onClick={() => handleRemove(q.id)}
                   aria-label="Удалить квест"
                   className="shrink-0 cursor-pointer text-lg text-mist/50 transition-colors hover:text-blaze disabled:cursor-wait disabled:opacity-50"
                 >
@@ -355,40 +298,6 @@ export function Dashboard() {
         initialPlaceholder={preset.placeholder}
         onClose={() => setSheetOpen(false)}
       />
-      {/* Отмена удаления: промах по «✕» на телефоне не должен стирать квест молча.
-          Выше XpToast, чтобы «+N XP» и «Квест удалён» не наезжали друг на друга. */}
-      <AnimatePresence>
-        {undoQuest && (
-          <motion.div
-            className="pointer-events-none fixed inset-x-0 bottom-20 z-50 flex justify-center px-4"
-            initial={{ y: 40, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: 20, opacity: 0 }}
-            transition={{ type: 'spring', stiffness: 400, damping: 26 }}
-          >
-            <div
-              role="status"
-              className="sticker-sm pointer-events-auto flex max-w-full items-center gap-3 bg-panel px-4 py-2"
-            >
-              <span
-                className={`min-w-0 truncate text-sm font-bold ${
-                  undoError ? 'text-blaze' : 'text-frost'
-                }`}
-              >
-                {undoError ? 'Не вышло вернуть' : 'Квест удалён'}
-              </span>
-              <button
-                onClick={handleUndo}
-                disabled={undoBusy}
-                className="shrink-0 cursor-pointer font-display text-xs font-extrabold uppercase text-volt transition-colors hover:text-frost disabled:cursor-wait disabled:opacity-60"
-              >
-                {undoBusy ? '…' : undoError ? 'Ещё раз' : 'Вернуть'}
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
       <LevelUpOverlay />
       <XpToast />
     </div>

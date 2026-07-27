@@ -53,8 +53,6 @@ interface QuestState {
   toggleQuest: (id: string) => Promise<void>
   /** Удалить квест. false — удаление не прошло, квест остался в списке. */
   removeQuest: (id: string) => Promise<boolean>
-  /** Вернуть только что удалённый квест (undo). Восстанавливает с тем же id. */
-  restoreQuest: (quest: Quest) => Promise<boolean>
   /** Пересчитать стрик из лога. Зовёт mood-стор: чек-ин меняет дни отдыха. */
   refreshStreak: () => Promise<void>
   /** Пересчитать «выполнено сегодня» по текущей дате (приложение пережило полночь). */
@@ -269,42 +267,11 @@ export const useQuests = create<QuestState>((set, get) => ({
     if (error || !data) {
       set({ quests: prev })
       await get().load()
-      /* false — квест на месте; UI не должен предлагать «Вернуть», иначе
-         восстановление создаст второй экземпляр того же квеста */
+      /* false — удаление не прошло, квест вернулся в список */
       return false
     }
     /* профиль после удаления: накопленный XP/золото сохраняются (лог не трётся) */
     applyProfile(set, data as ProfileAggregate)
-    return true
-  },
-
-  restoreQuest: async (quest) => {
-    /* Отмена удаления: создаём НОВЫЙ квест (id и created_at генерирует Postgres,
-       как в addQuest). Старый id переиспользовать нельзя — он больше ничего не
-       защищает: delete_quest обнулил quest_id в quest_completions (on delete set
-       null), и запись за сегодня уже откреплена от любого квеста.
-
-       completed_on НЕ переносим — квест возвращается открытым. Иначе он выглядел
-       бы закрытым, но его отметка не связана ни с одной строкой лога: снятие
-       галочки ничего бы не удалило (uncomplete_quest ищет по quest_id), а
-       повторная отметка вставила бы ВТОРУЮ строку за тот же день — уникальность
-       (quest_id, day) с новым id этому не мешает, и recalc_profile заплатил бы
-       за день дважды. XP за сегодня уже начислен и сохранён в откреплённом логе
-       (см. migrations/0003) — он не теряется, просто галочка не возвращается. */
-    const { data, error } = await supabase
-      .from('quests')
-      .insert({
-        user_id: currentUserId(),
-        title: quest.title,
-        stat: quest.stat,
-        xp: quest.xp,
-        type: quest.type,
-      })
-      .select()
-      .single()
-    if (error || !data) return false
-    /* новый created_at — квест встаёт в начало списка (список по убыванию даты) */
-    set((s) => ({ quests: [mapRow(data as QuestRow), ...s.quests] }))
     return true
   },
 
