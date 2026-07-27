@@ -172,8 +172,7 @@ describe('removeQuest', () => {
     // прежний список вернулся (load перезатрёт пустым моком, но prev восстановлен синхронно до load);
     // проверяем что итог детерминирован: load вернул пустой список из мока
     expect(rpc).toHaveBeenCalledWith('delete_quest', { q_id: 'q1' })
-    /* false обязателен: на нём UI решает не предлагать «Вернуть» — иначе
-       восстановление создало бы второй экземпляр не удалённого квеста */
+    /* false — сигнал вызывающему, что квест остался на месте */
     expect(ok).toBe(false)
   })
 })
@@ -216,100 +215,6 @@ describe('toggleQuest: защита от гонки', () => {
   })
 })
 
-describe('restoreQuest', () => {
-  /* Ответ сервера на восстановление: id и created_at генерирует Postgres */
-  function restoredRow(over: Record<string, unknown> = {}) {
-    return {
-      data: {
-        id: 'fresh-id',
-        title: 'Зарядка',
-        stat: 'str',
-        xp: 40,
-        type: 'daily',
-        completed_on: null,
-        created_at: '2026-06-18T00:00:00Z',
-        ...over,
-      },
-      error: null,
-    }
-  }
-
-  it('возвращает квест с полями исходного, но под новым id', async () => {
-    const removed = { ...baseQuest, id: 'q9' }
-    useQuests.setState({ quests: [] })
-    insertSingle.mockResolvedValue(restoredRow())
-
-    const ok = await useQuests.getState().restoreQuest(removed)
-
-    expect(ok).toBe(true)
-    const quests = useQuests.getState().quests
-    expect(quests).toHaveLength(1)
-    expect(quests[0].title).toBe('Зарядка')
-    /* новый id: старый уже откреплён от quest_completions (on delete set null),
-       переиспользование ломало бы uncomplete_quest и удваивало XP за день */
-    expect(quests[0].id).not.toBe('q9')
-  })
-
-  it('не отправляет на сервер id, created_at и completed_on удалённого квеста', async () => {
-    useQuests.setState({ quests: [] })
-    insertSingle.mockResolvedValue(restoredRow())
-
-    await useQuests.getState().restoreQuest({
-      ...baseQuest,
-      id: 'q9',
-      completedOn: '2026-06-16',
-      done: true,
-    })
-
-    const payload = insertArg.mock.calls[0][0] as Record<string, unknown>
-    expect(payload).not.toHaveProperty('id')
-    expect(payload).not.toHaveProperty('created_at')
-    /* completed_on тоже не переносим: отметка на новом id не связана ни с одной
-       строкой лога, и повторное выполнение начислило бы XP за день второй раз */
-    expect(payload).not.toHaveProperty('completed_on')
-    expect(payload).toMatchObject({ title: 'Зарядка', stat: 'str', xp: 40 })
-  })
-
-  it('восстановленный квест открыт — XP за сегодня уже в логе, галочка не дублируется', async () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(new Date(2026, 5, 16, 12, 0))
-    useQuests.setState({ quests: [] })
-    insertSingle.mockResolvedValue(restoredRow({ completed_on: null }))
-
-    await useQuests.getState().restoreQuest({
-      ...baseQuest,
-      completedOn: '2026-06-16',
-      done: true,
-    })
-
-    expect(useQuests.getState().quests[0].done).toBe(false)
-    vi.useRealTimers()
-  })
-
-  it('при ошибке возвращает false и не трогает список', async () => {
-    useQuests.setState({ quests: [] })
-    insertSingle.mockResolvedValue({ data: null, error: { message: 'fail' } })
-
-    const ok = await useQuests.getState().restoreQuest({ ...baseQuest })
-
-    expect(ok).toBe(false)
-    expect(useQuests.getState().quests).toHaveLength(0)
-  })
-
-  it('встаёт в начало списка — как свежесозданный квест', async () => {
-    useQuests.setState({
-      quests: [{ ...baseQuest, id: 'existing', createdAt: '2026-06-17T00:00:00Z' }],
-    })
-    insertSingle.mockResolvedValue(restoredRow())
-
-    await useQuests.getState().restoreQuest({ ...baseQuest, id: 'gone' })
-
-    expect(useQuests.getState().quests.map((q) => q.id)).toEqual([
-      'fresh-id',
-      'existing',
-    ])
-  })
-})
 
 describe('refreshStreak', () => {
   it('при ошибке чтения лога сохраняет прежний стрик, а не обнуляет', async () => {
