@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
@@ -16,21 +16,13 @@ import { LobbyBackground } from '../components/LobbyBackground'
 import type { StatId } from '../lib/stats'
 import { STAT_LIST, levelFromXp, titleForLevel } from '../lib/stats'
 import { balanceHint } from '../lib/balance'
+import { plural } from '../lib/plural'
 import { avatarMoodFromCheckin } from '../lib/mood'
 import { CARE_COPY, RECOVERY_PRESET, isCareMode } from '../lib/care'
 import type { DifficultyId, QuestType } from '../lib/quests'
 import { useQuests } from '../store/quests'
 import { useMood } from '../store/mood'
 import { useAuth } from '../store/auth'
-
-/** «день / дня / дней» по числу */
-function streakWord(n: number): string {
-  const mod10 = n % 10
-  const mod100 = n % 100
-  if (mod10 === 1 && mod100 !== 11) return 'день'
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'дня'
-  return 'дней'
-}
 
 export function Dashboard() {
   /* пер-полевые селекторы: меняется только нужный кусок, не весь дашборд */
@@ -44,12 +36,16 @@ export function Dashboard() {
   const equipped = useQuests((s) => s.equipped)
   const loading = useQuests((s) => s.loading)
   const error = useQuests((s) => s.error)
+  const pending = useQuests((s) => s.pending)
   const load = useQuests((s) => s.load)
   const toggleQuest = useQuests((s) => s.toggleQuest)
   const removeQuest = useQuests((s) => s.removeQuest)
+  const refreshToday = useQuests((s) => s.refreshToday)
   const signOut = useAuth((s) => s.signOut)
   const todayMood = useMood((s) => s.todayMood)
   const moodHistory = useMood((s) => s.history)
+  const moodError = useMood((s) => s.error)
+  const refreshMoodToday = useMood((s) => s.refreshToday)
   const [sheetOpen, setSheetOpen] = useState(false)
   /** пресеты формы создания (из подсказки баланса или режима заботы) */
   const [preset, setPreset] = useState<{
@@ -58,7 +54,31 @@ export function Dashboard() {
     type?: QuestType
     placeholder?: string
   }>({})
+  /** квесты, по которым сейчас летит DELETE — защита от повторного тапа */
+  const removingIds = useRef(new Set<string>())
   const { level, intoLevel, needed } = levelFromXp(totalXp)
+
+  /* приложение могло провисеть в фоне через полночь — на возврате обновляем
+     всё, что завязано на «сегодня»: и выполненность дейликов, и чек-ин
+     настроения (иначе вчерашний эмодзи остаётся подсвеченным) */
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return
+      refreshToday()
+      refreshMoodToday()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [refreshToday, refreshMoodToday])
+
+  async function handleRemove(id: string) {
+    /* ref, а не state: два тапа в одном тике читают одно и то же значение из
+       замыкания рендера, и оба ушли бы в DELETE */
+    if (removingIds.current.has(id)) return
+    removingIds.current.add(id)
+    await removeQuest(id)
+    removingIds.current.delete(id)
+  }
 
   /* загрузка/очистка профиля — в App (SignedIn), до выбора экрана онбординг/дашборд */
 
@@ -68,8 +88,13 @@ export function Dashboard() {
     return STAT_LIST.map((s) => statXp[s.id] / radarMax)
   }, [statXp])
 
-  /* режим заботы: 2+ дня подряд низкое настроение — самочувствие важнее баланса */
-  const careMode = useMemo(() => isCareMode(moodHistory), [moodHistory])
+  /* режим заботы: 2+ дня подряд низкое настроение — самочувствие важнее баланса.
+     При ошибке загрузки истории режим не включаем: пустая история — это «нет
+     данных», а не «всё хорошо», и решать по ней нельзя */
+  const careMode = useMemo(
+    () => !moodError && isCareMode(moodHistory),
+    [moodError, moodHistory],
+  )
   /* анти-выгорание: подсказка при перекосе билда; в режиме заботы её прячем */
   const hint = useMemo(() => (careMode ? null : balanceHint(statXp)), [careMode, statXp])
 
@@ -156,7 +181,7 @@ export function Dashboard() {
           <div className="mt-2 inline-flex items-center gap-1.5 sticker-sm bg-tang/20 px-3 py-1 font-display text-xs font-extrabold text-tang">
             <span>🔥</span>
             <span>
-              Стрик: {streak} {streakWord(streak)}
+              Стрик: {streak} {plural(streak, ['день', 'дня', 'дней'])}
             </span>
           </div>
         )}
@@ -238,8 +263,9 @@ export function Dashboard() {
               >
                 <button
                   onClick={() => toggleQuest(q.id)}
+                  disabled={!!pending[q.id]}
                   aria-label={q.done ? 'Отменить выполнение' : 'Выполнить квест'}
-                  className={`sticker-sm grid size-9 shrink-0 cursor-pointer place-items-center font-black text-ink ${
+                  className={`sticker-sm grid size-9 shrink-0 cursor-pointer place-items-center font-black text-ink disabled:cursor-wait disabled:opacity-70 ${
                     q.done ? 'bg-volt' : 'bg-panel-deep'
                   }`}
                 >
@@ -256,7 +282,7 @@ export function Dashboard() {
                   +{q.xp}
                 </span>
                 <button
-                  onClick={() => removeQuest(q.id)}
+                  onClick={() => handleRemove(q.id)}
                   aria-label="Удалить квест"
                   className="shrink-0 cursor-pointer text-lg text-mist/50 transition-colors hover:text-blaze"
                 >

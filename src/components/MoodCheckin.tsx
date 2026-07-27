@@ -1,20 +1,29 @@
 import { useEffect } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Card } from './ui/Card'
-import { MOODS, dayKey, lastDays, supportPhrase } from '../lib/mood'
+import { MOODS, MOOD_HISTORY_DAYS, dayKey, lastDays, supportPhrase } from '../lib/mood'
 import { useMood } from '../store/mood'
+import { useQuests } from '../store/quests'
 
 const WEEKDAYS = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб']
 
 /** Карточка ежедневного чек-ина настроения с мини-графиком за неделю */
 export function MoodCheckin() {
-  const { todayMood, history, load, checkIn } = useMood()
+  const { todayMood, history, saving, load, checkIn } = useMood()
+  const refreshStreak = useQuests((s) => s.refreshStreak)
 
   useEffect(() => {
     load()
   }, [load])
 
-  const days = lastDays(7)
+  /* чек-ин меняет «дни отдыха», которые мостят стрик → пересчитываем его.
+     Только если запись прошла: после отката пересчитывать нечего */
+  async function handleCheckIn(mood: number) {
+    const ok = await checkIn(mood)
+    if (ok) await refreshStreak()
+  }
+
+  const days = lastDays(MOOD_HISTORY_DAYS)
   const moodByDay = new Map(history.map((h) => [h.day, h.mood]))
 
   return (
@@ -32,7 +41,9 @@ export function MoodCheckin() {
               aria-pressed={selected}
               aria-label={m.label}
               title={m.label}
-              onClick={() => checkIn(m.value)}
+              onClick={() => handleCheckIn(m.value)}
+              /* запись уже летит — второй тап разошёлся бы с базой */
+              disabled={saving}
               /* key завязан на selected: выбор эмодзи перезапускает «всплеск» */
               key={`${m.value}-${selected}`}
               initial={false}
@@ -43,7 +54,7 @@ export function MoodCheckin() {
               }
               transition={{ type: 'spring', stiffness: 400, damping: 12 }}
               whileTap={{ y: 3, boxShadow: '0 1px 0 var(--color-ink)' }}
-              className={`sticker-sm gloss grid h-12 w-12 shrink-0 cursor-pointer select-none place-items-center text-2xl ${
+              className={`sticker-sm gloss grid h-12 w-12 shrink-0 cursor-pointer select-none place-items-center text-2xl disabled:cursor-wait ${
                 selected ? 'bg-grape' : 'bg-panel-deep'
               }`}
             >
