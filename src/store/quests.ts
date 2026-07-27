@@ -173,8 +173,10 @@ export const useQuests = create<QuestState>((set, get) => ({
       /* снимаем то, что больше не открыто по уровню (защита от рассинхрона) */
       equipped: sanitizeEquipped(profileRes.data.equipped, levelFromXp(totalXp).level),
       quests: (questsRes.data as QuestRow[]).map(mapRow),
-      /* при полной загрузке показывать нечего — null трактуем как 0 */
-      streak: streak ?? 0,
+      /* лог не прочитался — оставляем то, что уже знали (при первой загрузке это
+         0). load() зовётся и с путей ошибки (toggleQuest), поэтому обнулять тут
+         так же нельзя, как и в refreshStreak: офлайн-тап не должен стирать стрик */
+      streak: streak ?? get().streak,
     })
   },
 
